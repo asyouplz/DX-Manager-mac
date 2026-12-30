@@ -81,6 +81,14 @@ public sealed partial class InteractiveHost
         return session;
     }
 
+    private string GuiNoticeFile => Path.Combine(_pathProvider.SettingsDirectory, "last-seen-version.txt");
+    private bool GuiNoticeSeen()
+    {
+        try { return File.Exists(GuiNoticeFile) && File.ReadAllText(GuiNoticeFile).Trim() == Program.Version; }
+        catch (IOException) { return true; }
+        catch (UnauthorizedAccessException) { return true; }
+    }
+
     internal async Task<object> ExecuteGuiAsync(string command, JsonElement request, CancellationToken token)
     {
         var identity = request.TryGetProperty("device", out var id) ? id.GetString() ?? "" : "";
@@ -115,6 +123,7 @@ public sealed partial class InteractiveHost
             case "settings":
                 return new
                 {
+                    version = Program.Version, showNotice = !GuiNoticeSeen(),
                     run = GuiRunSettings.Read(_runSettings.GetSnapshot(identity), mode),
                     desktop = GuiDesktopSettings.Read(_settings, _pathProvider.DefaultScreenshotFolder),
                     general = new
@@ -134,7 +143,10 @@ public sealed partial class InteractiveHost
                         config = _pathProvider.DefaultSettingsFilePath, logs = _logService.LogDirectory,
                         send = _settings.Paths.FileTransferTargetFolder, receive = _settings.Paths.PhoneToPcReceiveFolder },
                     wireless = string.IsNullOrEmpty(identity) ? null : _settings.FindDeviceWirelessConnection(identity),
-                    profiles = _runSettings.GetSnapshot(identity).SingleWindowAppProfiles
+                    profiles = _runSettings.GetSnapshot(identity).SingleWindowAppProfiles,
+                    recentApps = string.IsNullOrEmpty(identity)
+                        ? new List<RememberedAppSettings>() : _runSettings.GetSnapshot(identity).RememberedApps ?? new List<RememberedAppSettings>(),
+                    recentResolutions = _settings.RecentCustomResolutions ?? new List<RecentCustomResolutionSettings>()
                 };
             case "desktop":
                 var desktop = request.GetProperty("desktop").Deserialize<GuiDesktopSettings>(GuiProtocol.Json);
@@ -170,7 +182,13 @@ public sealed partial class InteractiveHost
                 if (mode == 0 && _guiRuntimes.TryGetValue(identity, out var savingRuntime) && savingRuntime.Dex.IsRunning &&
                     value.HidePhonePreview != _runSettings.GetSnapshot(identity).VirtualDisplay.HidePhonePreview)
                     throw new InvalidOperationException("Stop DeX before changing phone-preview hiding. / 휴대폰 미리보기 숨김은 DeX를 중지한 뒤 바꿀 수 있습니다.");
-                _runSettings.UpdateAndSave(identity, p => value.Apply(p, mode));
+                _runSettings.UpdateAndSave(identity, p =>
+                {
+                    value.Apply(p, mode);
+                    if (!string.IsNullOrEmpty(identity)) GuiRunSettings.RememberApp(p, value.StartAppPackage, value.StartAppName);
+                });
+                if (!value.HidePhonePreview)
+                    _settingsService.UpdateAndSave(_settings, s => s.RememberCustomResolution(value.Width, value.Height));
                 return new { message = "Settings saved. / 설정을 저장했습니다." };
             case "general":
                 var language = Number("language", 0); var theme = Number("theme", 0);
@@ -197,7 +215,16 @@ public sealed partial class InteractiveHost
                 LocalizationService.Apply(_settings.Language);
                 foreach (var r in _guiRuntimes.Values) r.PhoneTransfers.ApplySettings();
                 return new { message = "Settings saved. / 설정을 저장했습니다." };
+            case "notice-seen":
+                File.WriteAllText(GuiNoticeFile, Program.Version);
+                return new { message = "" };
             case "start":
+                var startProfile = _runSettings.GetSnapshot(identity);
+                var startFps = mode == 0 ? startProfile.Scrcpy.MaxFps
+                    : startProfile.SingleWindowSlots.Single(x => x.Slot == mode).MaxFps;
+                var fpsConfirmed = Number("confirmedFps", 0) == startFps;
+                if (FrameRateRules.RequiresScreenOn(startFps) && !fpsConfirmed)
+                    return new { message = "", confirmFps = startFps };
                 var device = RequireGuiDevice(identity);
                 var serial = device.SelectPreferredTransport(null).Serial;
                 var runtime = GuiRuntime(identity);
@@ -205,14 +232,14 @@ public sealed partial class InteractiveHost
                 runtime.SingleWindows.DeviceDisplayName = device.DisplayName;
                 if (mode == 0)
                 {
-                    if (!await runtime.Dex.StartAsync(serial, identity, token))
+                    if (!await runtime.Dex.StartAsync(serial, identity, token, fpsConfirmed))
                         throw new InvalidOperationException("DeX could not start; check the session log. / 세션 로그를 확인하세요.");
                 }
                 else
                 {
                     var slot = _runSettings.GetSnapshot(identity).SingleWindowSlots.Single(x => x.Slot == mode);
                     GuiRunSettings.Read(_runSettings.GetSnapshot(identity), mode).Validate(mode);
-                    runtime.SingleWindows.Start(mode, slot, serial);
+                    runtime.SingleWindows.Start(mode, slot, serial, fpsConfirmed);
                     if (!runtime.SingleWindows.IsRunning(mode)) throw new InvalidOperationException("The app window did not start.");
                 }
                 if (_settings.Features.PhoneToPcTransferEnabled) await runtime.PhoneTransfers.AttachAsync(serial, device.DisplayName);
@@ -267,7 +294,7 @@ public sealed partial class InteractiveHost
             case "wireless-pair":
                 WirelessConnectionResult connection;
                 var port = Number("port", 5555);
-                if (command == "wireless-pair") connection = _wirelessAdb.Pair(Text("host"), port, Text("code"));
+                if (command == "wireless-pair") connection = _wirelessAdb.Pair(identity, Text("host"), port, Text("code"), Flag("reconnect"));
                 else if (command == "wireless-connect") connection = string.IsNullOrEmpty(identity)
                     ? _wirelessAdb.Connect(Text("host"), port)
                     : _wirelessAdb.ConnectForDevice(identity, Text("host"), port, Flag("reconnect"));
@@ -312,11 +339,20 @@ public sealed partial class InteractiveHost
                     "companion-uninstall" => _permissionService.Uninstall(companionSerial),
                     _ => _permissionService.Inspect(companionSerial)
                 };
-                return new { message = $"{status.State}: {status.Detail}", bundled = _permissionService.InspectBundledApk().State.ToString() };
+                var bundledState = _permissionService.InspectBundledApk().State;
+                var bundledText = $"DX Companion {DisplayCleanupPermissionService.BundledVersionName} ({DisplayCleanupPermissionService.BundledVersionCode})";
+                return new
+                {
+                    message = $"{status.State}: {status.Detail}\nInstalled version code / 설치된 버전 코드: {(status.PackageInstalled ? status.VersionCode : "-")}\nIncluded / 포함된 버전: {bundledText} · {bundledState}",
+                    bundled = bundledState.ToString()
+                };
             case "diagnostics":
                 _selectedDeviceIdentity = identity;
                 _selectedDeviceSerial = GuiDevice(identity)?.SelectPreferredTransport(null)?.Serial;
-                return new { text = string.Join("\n\n", _envCheckService.Run().Select(x => $"{x.Name}: {x.Status}\n{x.Message}")) };
+                var checks = _envCheckService.Run().Select(x => $"{x.Name}: {x.Status}\n{x.Message}");
+                var versions = InspectConnectedVersions().Select(x =>
+                    $"{x.DisplayName}\nAndroid {x.AndroidVersion} (SDK {x.AndroidSdk}) · One UI {x.OneUiVersion} · {x.SecurityPatch}");
+                return new { text = string.Join("\n\n", checks.Concat(versions)) };
             case "logs": return new { text = string.Join("\n", _logService.GetSessionEntries().TakeLast(150)) };
             default: throw new ArgumentException("Unknown GUI command.");
         }

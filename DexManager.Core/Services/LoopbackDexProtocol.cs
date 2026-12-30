@@ -15,11 +15,43 @@ namespace DexManager.Services
             return "/data/local/tmp/dxm-loopback-" + token + ".jar";
         }
 
-        public static string BuildShellCommand(string token, bool keepPhoneActive = false)
+        public static string BuildShellCommand(string token, bool keepPhoneActive = false,
+            bool keepBluetoothAudio = false)
         {
+            // Fixed literals in a fixed order; the helper rejects anything else.
             return "CLASSPATH=" + CreateRemotePath(token) +
                 " app_process / com.dxmanager.loopback.Main " + token +
-                (keepPhoneActive ? " keep-active" : string.Empty);
+                (keepPhoneActive ? " keep-active" : string.Empty) +
+                (keepBluetoothAudio ? " keep-bluetooth" : string.Empty);
+        }
+
+        // Fixed Bluetooth startup reasons the helper may report. Anything else is ignored.
+        private static readonly string[] BluetoothInfoReasons =
+        {
+            "bluetooth_captured", "bluetooth_skip_no_selected_output", "bluetooth_window_ended",
+            "bluetooth_skip_not_owned", "bluetooth_skip_other_output", "bluetooth_skip_disconnected",
+            "bluetooth_skip_changed", "bluetooth_restore_requested", "bluetooth_restore_rejected"
+        };
+
+        internal static bool TryParseInfo(string line, out string reason)
+        {
+            reason = null;
+            const string prefix = "DXM_LOOPBACK_INFO ";
+            if (line == null || !line.StartsWith(prefix, StringComparison.Ordinal)) return false;
+            var value = line.Substring(prefix.Length);
+            if (Array.IndexOf(BluetoothInfoReasons, value) < 0) return false;
+            reason = value;
+            return true;
+        }
+
+        internal static string DescribeWarning(string line)
+        {
+            // Log only known fixed reasons, never protocol payloads.
+            if (line == "DXM_LOOPBACK_WARN keep_active_unavailable")
+                return "Loopback helper warning: keep_active_unavailable";
+            if (line == "DXM_LOOPBACK_WARN bluetooth_unavailable")
+                return "Loopback helper warning: bluetooth_unavailable";
+            return "Loopback helper warning.";
         }
 
         public static bool TryParseReady(string line, out int displayId)

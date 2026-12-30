@@ -22,6 +22,8 @@ internal sealed class GuiRunSettings
     public bool FlexDisplay { get; set; }
     // DeX only: Samsung loopback wireless DeX without the phone preview.
     public bool HidePhonePreview { get; set; }
+    // Used only while HidePhonePreview is on; kept when that option is off.
+    public bool KeepBluetoothAudioOnDexStart { get; set; }
     public string StartAppPackage { get; set; } = "";
     public string StartAppName { get; set; } = "";
     public string AdditionalArguments { get; set; } = "";
@@ -44,7 +46,7 @@ internal sealed class GuiRunSettings
         if (AdditionalArguments.Length > 4096 || AdditionalArguments.Any(c => c is '\r' or '\n' or '\0'))
             throw new ArgumentException("Invalid additional arguments.");
         ScrcpyService.ValidateAdditionalArguments(AdditionalArguments);
-        if (mode != 0) HidePhonePreview = false;
+        if (mode != 0) HidePhonePreview = KeepBluetoothAudioOnDexStart = false;
         else if (HidePhonePreview) LoopbackDexProtocol.ValidateAdditionalArguments(AdditionalArguments);
     }
 
@@ -56,6 +58,7 @@ internal sealed class GuiRunSettings
         result.Height = profile.VirtualDisplay.Height;
         result.Dpi = profile.VirtualDisplay.Dpi;
         result.HidePhonePreview = profile.VirtualDisplay.HidePhonePreview;
+        result.KeepBluetoothAudioOnDexStart = profile.VirtualDisplay.KeepBluetoothAudioOnDexStart;
         return result;
     }
 
@@ -68,6 +71,7 @@ internal sealed class GuiRunSettings
             profile.VirtualDisplay.Height = Height;
             profile.VirtualDisplay.Dpi = Dpi;
             profile.VirtualDisplay.HidePhonePreview = HidePhonePreview;
+            profile.VirtualDisplay.KeepBluetoothAudioOnDexStart = KeepBluetoothAudioOnDexStart;
             // Preserve fields the UI does not own (window title, custom size, etc.).
             var target = profile.Scrcpy;
             target.BitRate = BitRate; target.MaxFps = MaxFps;
@@ -86,6 +90,22 @@ internal sealed class GuiRunSettings
             slot.CustomWidth = previous.CustomWidth; slot.CustomHeight = previous.CustomHeight;
             profile.SingleWindowSlots[index] = slot;
         }
+    }
+
+    // Recent choices are kept per phone, newest first.
+    internal const int MaximumRememberedApps = 20;
+    internal static void RememberApp(DeviceRunSettingsProfile profile, string packageName, string name)
+    {
+        if (string.IsNullOrWhiteSpace(packageName)) return;
+        profile.RememberedApps ??= new List<RememberedAppSettings>();
+        var known = profile.RememberedApps.FirstOrDefault(app => app != null &&
+            string.Equals(app.PackageName, packageName, StringComparison.OrdinalIgnoreCase));
+        profile.RememberedApps.RemoveAll(app => app == null || ReferenceEquals(app, known));
+        // The window sends the package again when only a typed value is known.
+        var label = string.IsNullOrWhiteSpace(name) || name == packageName ? known?.Name ?? packageName : name.Trim();
+        profile.RememberedApps.Insert(0, new RememberedAppSettings { PackageName = packageName, Name = label });
+        if (profile.RememberedApps.Count > MaximumRememberedApps)
+            profile.RememberedApps.RemoveRange(MaximumRememberedApps, profile.RememberedApps.Count - MaximumRememberedApps);
     }
 
     internal static T Convert<T>(object value) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value));

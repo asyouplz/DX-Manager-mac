@@ -87,7 +87,7 @@ namespace DexManager.Services
             if (_shutdown.IsCancellationRequested) return;
             if (verification.State != DisplayCleanupPermissionState.Granted ||
                 verification.VersionCode <
-                    DisplayCleanupPermissionService.BundledVersionCode ||
+                    DisplayCleanupPermissionService.MinimumGuardianVersionCode ||
                 !string.Equals(
                     verification.Serial,
                     serial,

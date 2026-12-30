@@ -74,6 +74,26 @@ public final class ProtocolTests {
             check(!SessionPolicy.validArguments(null));
             check(!SessionPolicy.validArguments(new String[0]));
             check(!SessionPolicy.validArguments(new String[] { TOKEN, "keep-active", "extra" }));
+            check(!SessionPolicy.validArguments(new String[] { TOKEN, "keep-active", "keep-bluetooth", "extra" }));
+        }});
+        test("optional keep-bluetooth argument accepted alone and after keep-active", new Test() { public void run() {
+            String[] alone = { TOKEN, "keep-bluetooth" };
+            String[] both = { TOKEN, "keep-active", "keep-bluetooth" };
+            check(SessionPolicy.validArguments(alone));
+            check(SessionPolicy.validArguments(both));
+            check(SessionPolicy.hasOption(alone, SessionPolicy.KEEP_BLUETOOTH_ARGUMENT));
+            check(!SessionPolicy.hasOption(alone, SessionPolicy.KEEP_ACTIVE_ARGUMENT));
+            check(SessionPolicy.hasOption(both, SessionPolicy.KEEP_ACTIVE_ARGUMENT));
+            check(SessionPolicy.hasOption(both, SessionPolicy.KEEP_BLUETOOTH_ARGUMENT));
+            check(!SessionPolicy.hasOption(new String[] { TOKEN }, SessionPolicy.KEEP_BLUETOOTH_ARGUMENT));
+        }});
+        test("keep-bluetooth order, duplicates and literals enforced", new Test() { public void run() {
+            check(!SessionPolicy.validArguments(new String[] { TOKEN, "keep-bluetooth", "keep-active" }));
+            check(!SessionPolicy.validArguments(new String[] { TOKEN, "keep-bluetooth", "keep-bluetooth" }));
+            check(!SessionPolicy.validArguments(new String[] { TOKEN, "keep-active", "keep-active" }));
+            check(!SessionPolicy.validArguments(new String[] { TOKEN, "--keep-bluetooth" }));
+            check(!SessionPolicy.validArguments(new String[] { TOKEN, "KEEP-BLUETOOTH" }));
+            check(!SessionPolicy.validArguments(new String[] { TOKEN, "keep-active", null }));
         }});
         test("invalid argument tokens rejected", new Test() { public void run() {
             check(!SessionPolicy.validArguments(new String[] { "bad-token" }));
@@ -149,6 +169,7 @@ public final class ProtocolTests {
             check(SessionPolicy.hasExternal(Arrays.asList(new SessionPolicy.Display(4, 4))));
             check(!SessionPolicy.hasExternal(Arrays.asList(new SessionPolicy.Display(0, 1), new SessionPolicy.Display(5, 5))));
         }});
+        count += BluetoothStartupTests.run();
         System.out.println("DXLoopback: " + count + " host tests passed; Android firmware/device validation is separate.");
     }
 }

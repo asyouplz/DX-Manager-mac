@@ -1,4 +1,22 @@
-# macOS 2.1.0 GUI parity and upstream maintenance
+# macOS GUI parity and upstream maintenance
+
+## 2.3.0 additions
+
+"Unverified" means not run on a real Galaxy phone with this Mac version.
+
+| Feature | 2.3.0 |
+| --- | --- |
+| Wireless debugging, new-port discovery and reconnect, code pairing | Added; needs macOS local network permission. Checked on one SM-S942N; code pairing unverified |
+| Hidden phone preview with Bluetooth audio retention | Option added; unverified |
+| 120 FPS confirmation, phone screen kept on | Added; unverified |
+| scrcpy 5.0.1, recent apps and custom resolutions per phone | Added |
+| Direct save into the receive folder with collision-safe names | Added; unverified |
+| Companion | Existing official installs are supported; no APK in the package |
+
+2.3.0은 위 기능을 추가했습니다. 무선 준비·재연결과 무선 DeX는 SM-S942N 한 대에서
+확인했고 나머지 실기 동작은 미확인입니다. Companion APK는 패키지에 넣지 않습니다.
+
+The 2.1.0 record below is unchanged. / 아래는 2.1.0 당시 기록입니다.
 
 ## English
 

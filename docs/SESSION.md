@@ -1,6 +1,15 @@
 # Session Handoff
 
-마지막 갱신: 2026-11-16
+마지막 갱신: 2026-12-30
+
+## 2026-12-30 — macOS 2.3.0 prepared
+
+- Branch `feat/macos-2.3.0`. Scope: [release notes](RELEASE_NOTES_macos-v2.3.0.md) and
+  [MACOS_GUI_PARITY.md](MACOS_GUI_PARITY.md). Windows sources were not changed.
+- Checked on Apple Silicon: build 0 warnings / 0 errors, xUnit 201, multi-device 39,
+  service tests 30 loopback + 12 wireless + 6 DeX start, native controls 17.
+- `DexManager.ServiceTests` runs the wireless and hidden-DeX checks against simulated
+  phones. README download links stay on 2.2.0 until a 2.3.0 release is published.
 
 ## 2026-11-16 — Loopback keep-active documentation (unreleased)
 

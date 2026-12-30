@@ -24,6 +24,9 @@ public final class Main {
     private final AtomicBoolean cleaned = new AtomicBoolean(false);
     private final String token;
     private final boolean keepActive;
+    private final boolean keepBluetooth;
+    private volatile int ownedDisplayId = -1;
+    private volatile BluetoothStartup bluetooth;
     private SamsungDisplay display;
     private Socket rtspSocket;
     private DatagramSocket video;
@@ -31,9 +34,10 @@ public final class Main {
     private boolean connectIssued;
     private boolean connectionWasOwned;
 
-    private Main(String token, boolean keepActive) {
+    private Main(String token, boolean keepActive, boolean keepBluetooth) {
         this.token = token;
         this.keepActive = keepActive;
+        this.keepBluetooth = keepBluetooth;
         lease = new SessionPolicy(token, System.nanoTime());
     }
 
@@ -42,7 +46,9 @@ public final class Main {
             report("DXM_LOOPBACK_ERROR invalid_arguments");
             return;
         }
-        Main instance = new Main(args[0], args.length == 2);
+        Main instance = new Main(args[0],
+                SessionPolicy.hasOption(args, SessionPolicy.KEEP_ACTIVE_ARGUMENT),
+                SessionPolicy.hasOption(args, SessionPolicy.KEEP_BLUETOOTH_ARGUMENT));
         instance.run(args[0]);
     }
 
@@ -67,6 +73,16 @@ public final class Main {
             openDrains();
             checkLease();
             display.ensureIdle();
+            if (keepBluetooth) {
+                // Capture the selected media route before Samsung moves media to DeX.
+                bluetooth = new BluetoothStartup(new SamsungAudio(), new BluetoothStartup.Owned() {
+                    @Override public boolean owned() { return ownsBluetoothDisplay(); }
+                }, new BluetoothStartup.Report() {
+                    @Override public void info(String reason) { report("DXM_LOOPBACK_INFO " + reason); }
+                    @Override public void warn(String reason) { report("DXM_LOOPBACK_WARN " + reason); }
+                });
+                bluetooth.capture(true);
+            }
             connectIssued = true;
             display.connect();
             long deadline = System.nanoTime() + 20_000_000_000L;
@@ -85,11 +101,15 @@ public final class Main {
                 }
                 Thread.sleep(100);
             }
+            ownedDisplayId = displayId;
+            // Correct startup audio as soon as ownership is known, before the host is told READY.
+            if (bluetooth != null) bluetooth.ready(nowMillis());
             report("DXM_LOOPBACK_READY " + displayId);
             PhonePower phonePower = keepActive ? new PhonePower() : null;
             long nextKeepActive = System.nanoTime();
             while (!lease.expired(System.nanoTime()) && !protocolFailed.get()) {
                 if (!display.ownsActive() || !containsDisplay(displayId)) break;
+                if (bluetooth != null) bluetooth.tick(nowMillis());
                 long now = System.nanoTime();
                 if (phonePower != null && !lease.expired(now) && !protocolFailed.get()
                         && SessionPolicy.keepActiveDue(nextKeepActive, now)) {
@@ -112,6 +132,18 @@ public final class Main {
             report("DXM_LOOPBACK_STOPPED");
         }
     }
+
+    private boolean ownsBluetoothDisplay() {
+        try {
+            int id = ownedDisplayId;
+            return id > 0 && !cleaned.get() && !lease.expired(System.nanoTime()) && !protocolFailed.get()
+                    && display != null && display.ownsActive() && containsDisplay(id);
+        } catch (Exception unavailable) {
+            return false;
+        }
+    }
+
+    private static long nowMillis() { return System.nanoTime() / 1_000_000L; }
 
     private boolean containsDisplay(int id) throws Exception {
         for (SessionPolicy.Display item : display.displays()) if (item.id == id && item.type == 3) return true;
@@ -221,6 +253,7 @@ public final class Main {
     private void cleanup() {
         if (!cleaned.compareAndSet(false, true)) return;
         lease.stop();
+        if (bluetooth != null) bluetooth.close();
         try { if (rtspSocket != null) rtspSocket.close(); } catch (IOException ignored) { }
         if (video != null) video.close();
         if (audio != null) audio.close();

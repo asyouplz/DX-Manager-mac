@@ -9,6 +9,7 @@ on:
       - "DexManager.Core/**"
       - "DexManager.Mac/**"
       - "DexManager.MultiDeviceTests/**"
+      - "DexManager.ServiceTests/**"
       - "DexManager.Tests/**"
       - "DexManager/licenses/**"
       - "DexManager/config/README.txt"
@@ -39,6 +40,7 @@ on:
       - "DexManager.Core/**"
       - "DexManager.Mac/**"
       - "DexManager.MultiDeviceTests/**"
+      - "DexManager.ServiceTests/**"
       - "DexManager.Tests/**"
       - "DexManager/licenses/**"
       - "DexManager/config/README.txt"
@@ -62,7 +64,7 @@ on:
       version:
         description: Version used in the generated ZIP filenames
         required: true
-        default: "2.2.0"
+        default: "2.3.0"
       require_notarization:
         description: Fail unless Developer ID signing and Apple notarization succeed
         type: boolean
@@ -103,7 +105,7 @@ jobs:
           elif [[ -n "$REQUESTED_VERSION" ]]; then
             version="$REQUESTED_VERSION"
           else
-            version="2.2.0"
+            version="2.3.0"
           fi
           echo "DXM_PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
 
@@ -120,6 +122,16 @@ jobs:
 
       - name: Run multi-device foundation tests
         run: dotnet run --project DexManager.MultiDeviceTests/DexManager.MultiDeviceTests.csproj --configuration Release --no-build
+
+      - name: Run wireless and DeX service tests
+        run: |
+          tests=DexManager.ServiceTests/bin/Release/net8.0/DexManager.ServiceTests
+          "$tests" loopback & loopback=$!
+          "$tests" wireless & wireless=$!
+          "$tests" dex & dex=$!
+          result=0
+          for suite in $loopback $wireless $dex; do wait "$suite" || result=1; done
+          exit "$result"
 
       - name: Run native desktop controls checks
         run: scripts/Test-MacDesktopControls.sh

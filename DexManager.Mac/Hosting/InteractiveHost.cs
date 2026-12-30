@@ -117,7 +117,8 @@ public sealed partial class InteractiveHost : IDisposable
             _logService,
             _settingsService,
             _settings,
-            () => _selectedDeviceSerial ?? string.Empty);
+            () => _selectedDeviceSerial ?? string.Empty,
+            () => ScrcpyRuntimeInfo.Detect(_settings.Paths.ScrcpyPath, 5000, _processRunner).ReportedVersion);
 
         _diagnosticReportService = new DiagnosticReportService();
 
@@ -471,11 +472,16 @@ public sealed partial class InteractiveHost : IDisposable
 
             try
             {
+                if (!ConfirmHighFrameRate(
+                    _runSettings.GetSnapshot(device.Identity).Scrcpy.MaxFps,
+                    out var fpsConfirmed))
+                    return false;
                 AnsiConsole.Info("Configuring overlay display resolution and launching scrcpy...");
                 if (!await runtime.Dex.StartAsync(
                     serial,
                     device.Identity,
-                    cancellationToken))
+                    cancellationToken,
+                    fpsConfirmed))
                 {
                     AnsiConsole.Warning(
                         "A new DeX session was not started. " +
@@ -620,7 +626,8 @@ public sealed partial class InteractiveHost : IDisposable
                 var slotSettings = _runSettings.CreateSingleWindowSettings(
                     GetSettingsIdentity(device), slot, appPackage);
 
-                runtime.SingleWindows.Start(slot, slotSettings, serial);
+                if (!ConfirmHighFrameRate(slotSettings.MaxFps, out var fpsConfirmed)) return;
+                runtime.SingleWindows.Start(slot, slotSettings, serial, fpsConfirmed);
                 AnsiConsole.Success($"Single window #{slot} launched!");
             }
             catch (Exception ex)
@@ -659,13 +666,38 @@ public sealed partial class InteractiveHost : IDisposable
             AnsiConsole.Info("In the interactive menu, O displays this help only; it does not change screen power.");
         }
 
+        // 120 FPS or more keeps the phone screen on and uses more power, so it
+        // is confirmed for each start and never remembered.
+        private static bool ConfirmHighFrameRate(int maxFps, out bool confirmed)
+        {
+            confirmed = false;
+            if (!FrameRateRules.RequiresScreenOn(maxFps)) return true;
+            AnsiConsole.Warning($"{maxFps} FPS is experimental: the phone screen stays on and may use more power and heat.");
+            Console.Write("Start with this frame rate? (y/N): ");
+            confirmed = string.Equals(Console.ReadLine()?.Trim(), "y", StringComparison.OrdinalIgnoreCase);
+            if (!confirmed) AnsiConsole.Info("Not started. Choose a lower FPS in the settings menu if needed.");
+            return confirmed;
+        }
+
+        private List<DeviceVersionDiagnostic> InspectConnectedVersions()
+        {
+            var inspector = new DeviceVersionDiagnosticService(_adbService);
+            return _deviceRegistry.Current.Devices
+                .Where(device => device.IsConnected)
+                .Select(device => (device, serial: GetPrimarySerial(device)))
+                .Where(item => !string.IsNullOrWhiteSpace(item.serial))
+                .Select(item => inspector.Inspect(item.serial, item.device))
+                .ToList();
+        }
+
         public async Task ManageWirelessAdbAsync()
         {
             AnsiConsole.Header("WIRELESS ADB MANAGEMENT");
             Console.WriteLine("  [1] Switch Selected USB Device to Wireless Mode");
             Console.WriteLine("  [2] Connect to Wireless Device (IP:Port)");
             Console.WriteLine("  [3] Disconnect Wireless Device");
-            Console.WriteLine("  [4] Return to Main Menu");
+            Console.WriteLine("  [4] Pair with Wireless Debugging Code (Android 11+)");
+            Console.WriteLine("  [5] Return to Main Menu");
             Console.Write("\nChoice: ");
 
             var choice = Console.ReadLine()?.Trim();
@@ -673,13 +705,16 @@ public sealed partial class InteractiveHost : IDisposable
             {
                 case "1":
                     var device = GetSelectedDevice();
-                    if (device == null)
+                    var usb = device?.SelectAuthorizedTransport(DeviceTransportKind.Usb, null);
+                    if (usb == null)
                     {
                         AnsiConsole.Error("No device connected via USB.");
                         break;
                     }
                     AnsiConsole.Info($"Enabling Wireless Mode for {device.DisplayName} [{device.Identity}]...");
-                    var tcpResult = _wirelessAdb.EnableFromUsb(device.Identity, 5555);
+                    AnsiConsole.Info("If the phone asks to allow wireless debugging on this network, tap Allow.");
+                    var tcpResult = _wirelessAdb.EnableFromUsbForDevice(
+                        device.Identity, usb.Serial, string.Empty, 5555, true);
                     if (tcpResult.Success)
                     {
                         AnsiConsole.Success($"Wireless ADB enabled: {tcpResult.Message} ({tcpResult.Endpoint})");
@@ -710,6 +745,22 @@ public sealed partial class InteractiveHost : IDisposable
                     AnsiConsole.Info("Disconnecting wireless ADB sessions...");
                     var discRes = _wirelessAdb.Disconnect();
                     AnsiConsole.Success($"Disconnected: {discRes.Message}");
+                    break;
+
+                case "4":
+                    Console.Write("Pairing IP address shown on the phone: ");
+                    var pairHost = Console.ReadLine()?.Trim();
+                    Console.Write("Pairing port: ");
+                    if (!int.TryParse(Console.ReadLine()?.Trim(), out var pairPort) || string.IsNullOrWhiteSpace(pairHost))
+                    {
+                        AnsiConsole.Error("Enter the IP address and pairing port shown on the phone.");
+                        break;
+                    }
+                    Console.Write("6-digit pairing code: ");
+                    // The code identifies the phone; do not bind it to another selection.
+                    var pairResult = _wirelessAdb.Pair(string.Empty, pairHost, pairPort, Console.ReadLine()?.Trim(), true);
+                    if (pairResult.Success) AnsiConsole.Success(pairResult.Message);
+                    else AnsiConsole.Error(pairResult.Message);
                     break;
             }
 
@@ -800,7 +851,8 @@ public sealed partial class InteractiveHost : IDisposable
                     _runtimeSessions.Current,
                     diag,
                     companionStatus,
-                    _logService.GetSessionEntries());
+                    _logService.GetSessionEntries(),
+                    InspectConnectedVersions());
 
                 Console.WriteLine(report);
             }
@@ -895,6 +947,7 @@ public sealed partial class InteractiveHost : IDisposable
             AnsiConsole.KeyValue("6. Turn Screen Off", runSettings.Scrcpy.TurnScreenOff.ToString());
             AnsiConsole.KeyValue("7. Stay Awake", runSettings.Scrcpy.StayAwake.ToString());
             AnsiConsole.KeyValue("8. Hide Phone Preview (experimental DeX)", runSettings.VirtualDisplay.HidePhonePreview.ToString());
+            AnsiConsole.KeyValue("9. Keep Bluetooth Audio When Starting Hidden DeX", runSettings.VirtualDisplay.KeepBluetoothAudioOnDexStart.ToString());
             AnsiConsole.KeyValue("Scrcpy Path (read only)", _settings.Paths.ScrcpyPath ?? "(auto)");
             AnsiConsole.KeyValue("ADB Path (read only)", _settings.Paths.AdbPath ?? "(auto)");
             AnsiConsole.Info("Saved changes apply when DeX or a single-app window is started again.");
@@ -946,6 +999,9 @@ public sealed partial class InteractiveHost : IDisposable
                         catch (InvalidOperationException ex) { AnsiConsole.Warning(ex.Message); return; }
                     }
                     update = settings => settings.VirtualDisplay.HidePhonePreview = !settings.VirtualDisplay.HidePhonePreview;
+                    break;
+                case "9":
+                    update = settings => settings.VirtualDisplay.KeepBluetoothAudioOnDexStart = !settings.VirtualDisplay.KeepBluetoothAudioOnDexStart;
                     break;
             }
 

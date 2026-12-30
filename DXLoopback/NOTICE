@@ -13,4 +13,9 @@ host heartbeat lease; loopback-only sockets; unique session ownership checks;
 refusal to disconnect existing displays; before/after display selection; scoped
 cleanup; reproducible build scripts and host-side tests.
 
+Startup Bluetooth media restoration (BluetoothStartup, SamsungAudio) is adapted
+from DX Manager (https://github.com/maze-mei/DX-Manager) v3.0.1 NativeDex
+NativeBluetoothPreserver and NativeAudioRouter, Copyright (c) 2026 maze,
+MIT License; rewritten for reflection-only use without lambdas.
+
 This helper is experimental and is not endorsed by Samsung or ScrcpyDeX.

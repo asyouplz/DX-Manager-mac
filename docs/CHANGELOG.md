@@ -1,5 +1,15 @@
 # Changelog
 
+## macOS 2.3.0 (prepared, not released) — 2026-12-30
+
+- Wireless preparation uses Wireless debugging, finds a changed port and reconnects;
+  code pairing was added. Includes the keep-active change below, optional Bluetooth
+  audio retention, 120 FPS confirmation, recent apps and resolutions, direct receive
+  saving and scrcpy 5.0.1. See [release notes](RELEASE_NOTES_macos-v2.3.0.md).
+- 무선 디버깅 연결·바뀐 포트 자동 재연결·코드 페어링을 추가하고, 아래 휴대폰 활성 유지
+  변경과 Bluetooth 소리 유지, 120 FPS 확인, 최근 앱·해상도, 받는 폴더 직접 저장,
+  scrcpy 5.0.1을 포함했다.
+
 ## Unreleased — 2026-11-16 loopback keep-active
 
 - In hidden-preview (loopback / native DeX) mode, per-device stay-awake on

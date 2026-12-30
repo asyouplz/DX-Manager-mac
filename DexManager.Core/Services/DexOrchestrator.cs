@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using DexManager.Models;
@@ -61,6 +62,11 @@ namespace DexManager.Services
             get { return _currentSession; }
         }
 
+        public bool RequiresPhoneScreenOn
+        {
+            get { return _lastStartUsedLoopback && _scrcpyService.IsRunning; }
+        }
+
         public bool HasDeferredDisplayCleanup
         {
             get
@@ -99,7 +105,8 @@ namespace DexManager.Services
         public async Task<bool> StartAsync(
             string serial,
             string deviceIdentity,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            bool experimentalFpsConfirmed = false)
         {
             using (cancellationToken.Register(RequestShutdown))
             {
@@ -109,7 +116,7 @@ namespace DexManager.Services
                     lock (_operationGate)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        return StartCore(serial, deviceIdentity);
+                        return StartCore(serial, deviceIdentity, experimentalFpsConfirmed);
                     }
                 }, cancellationToken).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
@@ -134,6 +141,7 @@ namespace DexManager.Services
                     if (!_scrcpyService.IsRunning &&
                         _currentSession == null)
                     {
+                        ReleasePendingLoopbackLeases();
                         return _pendingDisplayCleanup.Count == 0;
                     }
                     StopCore();
@@ -207,18 +215,19 @@ namespace DexManager.Services
             }
         }
 
-        public Task<bool> ApplyRuntimeSettingsAsync()
+        public Task<bool> ApplyRuntimeSettingsAsync(bool experimentalFpsConfirmed = false)
         {
             return Task.Run(delegate
             {
                 lock (_operationGate)
-                    return ApplyRuntimeSettingsCore();
+                    return ApplyRuntimeSettingsCore(experimentalFpsConfirmed);
             });
         }
 
         private bool StartCore(
             string requestedSerial,
-            string deviceIdentity)
+            string deviceIdentity,
+            bool experimentalFpsConfirmed)
         {
             if (IsShutdownRequested) return false;
             if (_scrcpyService.IsRunning)
@@ -245,8 +254,17 @@ namespace DexManager.Services
                     "The physical-device identity could not be verified. " +
                     "Keep the phone connected and unlocked, then try again.");
             }
-            CleanupStaleSession(serial, deviceIdentity);
             var runSettings = GetDeviceRunSettings(deviceIdentity);
+            FrameRateRules.RequireConsent(
+                runSettings.Scrcpy.MaxFps,
+                experimentalFpsConfirmed);
+            if (!ReleasePendingLoopbackLeases())
+            {
+                throw new InvalidOperationException(
+                    LocalizationService.Get(
+                        "Error.Dex.DisplayResetFailed"));
+            }
+            CleanupStaleSession(serial, deviceIdentity);
             _lastStartUsedLoopback = runSettings.VirtualDisplay.HidePhonePreview;
             var effectiveScrcpy = _lastStartUsedLoopback
                 ? LoopbackDexProtocol.CreateScrcpySettings(runSettings.Scrcpy)
@@ -273,7 +291,8 @@ namespace DexManager.Services
                     _scrcpyService.Start(
                         effectiveScrcpy,
                         lease.DisplayId,
-                        serial);
+                        serial,
+                        experimentalFpsConfirmed);
                     scrcpyStarted = true;
                 });
 
@@ -375,7 +394,7 @@ namespace DexManager.Services
             if (stopException != null) throw stopException;
         }
 
-        private bool ApplyRuntimeSettingsCore()
+        private bool ApplyRuntimeSettingsCore(bool experimentalFpsConfirmed)
         {
             if (IsShutdownRequested) return false;
             try
@@ -394,6 +413,12 @@ namespace DexManager.Services
                 _logService.Info(LocalizationService.Get(
                     "Log.Dex.RemovingDisplayForApply"));
                 var session = _currentSession;
+                // Refuse before stopping, so a missing confirmation keeps DeX open.
+                FrameRateRules.RequireConsent(
+                    GetDeviceRunSettings(session == null
+                        ? string.Empty
+                        : session.DeviceIdentity).Scrcpy.MaxFps,
+                    experimentalFpsConfirmed);
                 _scrcpyService.Stop();
                 if (session != null &&
                     !ReleaseDisplayLease(
@@ -411,7 +436,7 @@ namespace DexManager.Services
                 var deviceIdentity = session == null
                     ? string.Empty
                     : session.DeviceIdentity;
-                if (!StartCore(serial, deviceIdentity)) return false;
+                if (!StartCore(serial, deviceIdentity, experimentalFpsConfirmed)) return false;
                 if (!_scrcpyService.IsRunning) return false;
                 _logService.Info(LocalizationService.Get(
                     "Log.Dex.ApplyCompleted"));
@@ -621,10 +646,26 @@ namespace DexManager.Services
             }
         }
 
+        // A helper channel is closed on this Mac, so an unfinished release can
+        // be retried without the phone being online.
+        private bool ReleasePendingLoopbackLeases()
+        {
+            for (var index = _pendingDisplayCleanup.Count - 1; index >= 0; index--)
+            {
+                var lease = _pendingDisplayCleanup[index].Lease;
+                if (lease != null && lease.IsLoopback &&
+                    _virtualDisplayService.Release(lease))
+                    _pendingDisplayCleanup.RemoveAt(index);
+            }
+            return !_pendingDisplayCleanup.Any(pending =>
+                pending.Lease != null && pending.Lease.IsLoopback);
+        }
+
         private bool RetryDeferredCleanupCore(
             string serial,
             string deviceIdentity)
         {
+            ReleasePendingLoopbackLeases();
             if (string.IsNullOrWhiteSpace(serial)) return true;
             var verifiedIdentity = GetVerifiedDeviceIdentity(
                 serial,

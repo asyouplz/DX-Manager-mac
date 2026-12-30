@@ -2,17 +2,18 @@
 
 set -euo pipefail
 
-script_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-repository_root="$(cd "$script_directory/.." && pwd)"
+# Physical paths: a symlinked checkout changes the embedded resource names.
+script_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+repository_root="$(cd "$script_directory/.." && pwd -P)"
 
-version="2.2.0"
+version="2.3.0"
 rid=""
 output_directory="$repository_root/dist"
 scrcpy_archive=""
 skip_tests=0
 include_app=0
 
-scrcpy_version="4.1"
+scrcpy_version="5.0.1"
 dotnet_runtime_version="8.0.30"
 dotnet_license_url="https://raw.githubusercontent.com/dotnet/runtime/v8.0.30/LICENSE.TXT"
 dotnet_license_sha256="cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310"
@@ -27,7 +28,7 @@ Usage:
   scripts/Package-Mac-Release.sh --rid osx-arm64|osx-x64 [options]
 
 Options:
-  --version VERSION          Package version (default: 2.2.0)
+  --version VERSION          Package version (default: 2.3.0)
   --output-dir DIRECTORY    Generated ZIP directory (default: ./dist)
   --scrcpy-archive FILE     Use an already downloaded official scrcpy archive
   --skip-tests              Skip the test suites (intended only after CI tests)
@@ -47,7 +48,7 @@ Signing (environment variables; all optional):
 
 Examples:
   scripts/Package-Mac-Release.sh --rid osx-arm64
-  scripts/Package-Mac-Release.sh --rid osx-x64 --version 2.2.0
+  scripts/Package-Mac-Release.sh --rid osx-x64 --version 2.3.0
 EOF
 }
 
@@ -160,13 +161,13 @@ case "$rid" in
         package_arch="arm64"
         binary_arch="arm64"
         scrcpy_asset_arch="aarch64"
-        scrcpy_sha256="20fd47c9014dd5e0fa77091f3cb7adbda8445a360c4584aeaa0150b5b3988ff3"
+        scrcpy_sha256="33611e51977a8289e2e124b220f727895181ef2eb9060e0987a4dc2db9cf0d6b"
         ;;
     osx-x64)
         package_arch="x64"
         binary_arch="x86_64"
         scrcpy_asset_arch="x86_64"
-        scrcpy_sha256="ee2a7223bc8dbdc4f482db1134bcf441178dafb833492b71ca4c22090c58ce72"
+        scrcpy_sha256="31a5467a9e907f162b093267cbbab1276b15c6e709c2ea8159566a8d165beb50"
         ;;
     *)
         fail "unsupported RID '$rid'; use osx-arm64 or osx-x64"
@@ -272,6 +273,8 @@ if [[ $skip_tests -eq 0 ]]; then
         --configuration Release --nologo
     dotnet run --project "$repository_root/DexManager.MultiDeviceTests/DexManager.MultiDeviceTests.csproj" \
         --configuration Release
+    dotnet run --project "$repository_root/DexManager.ServiceTests/DexManager.ServiceTests.csproj" \
+        --configuration Release
 fi
 
 main_publish="$work_root/publish-main"
@@ -312,6 +315,9 @@ dotnet publish "$repository_root/DexManager.AdbProxy/DexManager.AdbProxy.csproj"
 
 [[ -f "$main_publish/DXManager.Mac" ]] || fail "DXManager.Mac publish output is missing"
 [[ -f "$proxy_publish/DXMAdbProxy" ]] || fail "DXMAdbProxy publish output is missing"
+for resource in DexManager.Resources.Strings.resources DexManager.Resources.Strings.ko.resources; do
+    LC_ALL=C grep -aqF "$resource" "$main_publish/DXManager.Mac" || fail "missing embedded text: $resource"
+done
 
 scrcpy_archive_name="scrcpy-macos-$scrcpy_asset_arch-v$scrcpy_version.tar.gz"
 scrcpy_download="$work_root/$scrcpy_archive_name"
@@ -521,6 +527,8 @@ if [[ $include_app -eq 1 ]]; then
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><false/>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSLocalNetworkUsageDescription</key><string>DX Manager connects to your phone over Wi-Fi with Android wireless debugging. / 무선 디버깅으로 휴대폰에 연결할 때 사용합니다.</string>
+  <key>NSBonjourServices</key><array><string>_adb-tls-connect._tcp</string><string>_adb-tls-pairing._tcp</string><string>_adb._tcp</string></array>
   <key>NSHumanReadableCopyright</key><string>DX Manager by maze; macOS port by kimdongup; community distribution by asyouplz. MIT License.</string>
 </dict></plist>
 EOF

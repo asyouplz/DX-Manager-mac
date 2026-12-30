@@ -78,7 +78,8 @@ namespace DexManager.Services
                     throw new InvalidOperationException(LocalizationService.Get(
                         "Error.Loopback.OverlayActive"));
                 return _loopback.Start(serial, creationWaitMs, cancellationRequested,
-                    expectedDeviceIdentity, keepPhoneActive);
+                    expectedDeviceIdentity, keepPhoneActive,
+                    settings.KeepBluetoothAudioOnDexStart);
             }
             var before = GetVirtualDisplays(serial);
             LogDisplaySnapshot("before", before);

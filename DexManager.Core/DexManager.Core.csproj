@@ -10,12 +10,20 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
+  <!-- Pinned identity of the official Companion. -->
+  <ItemGroup>
+    <Compile Include="..\Shared\CompanionRelease.cs" Link="Shared\CompanionRelease.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
       <_Parameter1>DexManager.Tests</_Parameter1>
     </AssemblyAttribute>
     <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
       <_Parameter1>DexManager.MultiDeviceTests</_Parameter1>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+      <_Parameter1>DexManager.ServiceTests</_Parameter1>
     </AssemblyAttribute>
   </ItemGroup>
 

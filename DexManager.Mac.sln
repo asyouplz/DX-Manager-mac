@@ -12,6 +12,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DexManager.MultiDeviceTests
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DexManager.Tests", "DexManager.Tests\DexManager.Tests.csproj", "{37209A68-0A80-4BA6-81FD-05A2C2D7C0FF}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DexManager.ServiceTests", "DexManager.ServiceTests\DexManager.ServiceTests.csproj", "{787249BB-7315-4707-9095-3BBAD811F16A}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -38,6 +40,10 @@ Global
 		{37209A68-0A80-4BA6-81FD-05A2C2D7C0FF}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{37209A68-0A80-4BA6-81FD-05A2C2D7C0FF}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{37209A68-0A80-4BA6-81FD-05A2C2D7C0FF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{787249BB-7315-4707-9095-3BBAD811F16A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{787249BB-7315-4707-9095-3BBAD811F16A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{787249BB-7315-4707-9095-3BBAD811F16A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{787249BB-7315-4707-9095-3BBAD811F16A}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

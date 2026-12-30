@@ -68,6 +68,9 @@ Panel off is distinct from security lock; locking/folding can still lock DeX.
 See [first launch and use](docs/PACKAGE_README_MACOS.md),
 [GUI scope / upstream updates](docs/MACOS_GUI_PARITY.md), and
 [2.2.0 release notes](docs/RELEASE_NOTES_macos-v2.2.0.md) and [2.1.0 release record](docs/RELEASE_NOTES_macos-v2.1.0.md).
+**Next: 2.3.0 (not released yet)** connects through Android's Wireless debugging,
+reconnects when its port changes, adds code pairing and updates scrcpy to 5.0.1.
+See the [2.3.0 notes](docs/RELEASE_NOTES_macos-v2.3.0.md).
 The Mac release number is maintained independently; this release does not claim
 integration of a later Windows release. Windows downloads remain on the
 [original project's Releases page](https://github.com/maze-mei/DX-Manager/releases).
@@ -106,6 +109,9 @@ F14 Enter 전환·다른 Galaxy·외부 화면·무선·복수 기기·Intel/Gal
 [최초 실행·사용법](docs/PACKAGE_README_MACOS.md),
 [원작 대응 범위와 업데이트 절차](docs/MACOS_GUI_PARITY.md),
 [2.2.0 릴리스 노트](docs/RELEASE_NOTES_macos-v2.2.0.md)와 [2.1.0 배포 기록](docs/RELEASE_NOTES_macos-v2.1.0.md)을 참고하세요.
+**다음 버전 2.3.0(아직 배포 전)**은 Android 무선 디버깅으로 연결하고 포트가 바뀌면 자동으로
+다시 연결하며, 코드 페어링과 scrcpy 5.0.1을 추가합니다.
+[2.3.0 안내](docs/RELEASE_NOTES_macos-v2.3.0.md)를 참고하세요.
 Mac 버전 번호는 별도로 관리하며, 이번 배포가 이후 Windows 업데이트까지 반영했다는
 뜻은 아닙니다. Windows 파일은 [원본 Releases](https://github.com/maze-mei/DX-Manager/releases)에서 받습니다.
 

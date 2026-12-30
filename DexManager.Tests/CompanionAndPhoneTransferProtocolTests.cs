@@ -193,16 +193,17 @@ namespace DexManager.Tests
             var destination = Path.Combine(Path.GetTempPath(), "dxm_test_transfer");
             var rootNames = new Dictionary<int, string>();
             var reservedRootPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var resolvedPaths = new Dictionary<string, string>(StringComparer.Ordinal);
 
             // Normal relative path succeeds
             var normalPath = (string)resolveSafePathMethod.Invoke(null, new object[] {
-                destination, 1, "subfolder/photo.jpg", rootNames, reservedRootPaths
+                destination, 1, "subfolder/photo.jpg", rootNames, reservedRootPaths, resolvedPaths
             });
             Assert.StartsWith(destination, normalPath);
 
             // Path with parent segment .. throws TargetInvocationException wrapping InvalidDataException
             var ex = Assert.Throws<TargetInvocationException>(() => resolveSafePathMethod.Invoke(null, new object[] {
-                destination, 2, "../escaped.txt", rootNames, reservedRootPaths
+                destination, 2, "../escaped.txt", rootNames, reservedRootPaths, resolvedPaths
             }));
             Assert.IsType<InvalidDataException>(ex.InnerException);
         }

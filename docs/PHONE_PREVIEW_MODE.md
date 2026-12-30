@@ -31,7 +31,14 @@ do not prove compatibility. Method and attribution:
 [ScrcpyDeX](https://github.com/Aureliano021/ScrcpyDex), Apache-2.0
 (`DXLoopback/` holds the source and `scripts/Build-DexLoopback.sh` rebuilds it).
 
-### Stay awake (unreleased change)
+### Bluetooth audio (2.3.0)
+
+**Keep Bluetooth audio when hidden DeX starts** is off by default and saved per
+phone. When Samsung moves media to DeX at startup, the helper returns it once to
+the Bluetooth output selected before. Later choices are left alone. This is
+**unverified** on a real phone from the Mac app.
+
+### Stay awake (2.3.0)
 
 In hidden-preview (loopback / native DeX) mode, the host now adds the fixed
 `keep-active` argument to DXLoopback when the per-device **Stay awake** option
@@ -55,8 +62,7 @@ display group 0, so it did not refresh the phone's own screen timeout.
 The Mac app never sets it; before this change, hidden-preview DeX on Mac relied
 on scrcpy `--keep-active` alone for both USB and wireless.
 
-This tree is the released v2.2.0 line. Shipping the new helper requires a new
-version/package, which has not been prepared, signed, notarized or published.
+This change ships in 2.3.0.
 The local Mac 2.2 test build used below is not signed for release, notarized or
 published. The package under git-ignored `dist/local-keep-active-test/` is local
 testing only. See [implementation notes](TECH_NOTES.md) and the
@@ -75,7 +81,7 @@ testing only. See [implementation notes](TECH_NOTES.md) and the
   seconds without a heartbeat starts phone-side cleanup of only the helper's own
   DeX connection. 15 seconds is a trigger, not a guaranteed completion time.
 - The Windows edition's cross-window screen-on priority is not ported because
-  the Mac edition has no shared power-priority service. With the unreleased
+  the Mac edition has no shared power-priority service. With the 2.3.0
   helper change, a hidden-DeX session with stay-awake on keeps the phone itself
   from timing out, so its screen can stay on (possibly dimmed) for the whole
   session. Whether the panel dims, and battery and heat impact, are untested.
@@ -195,7 +201,13 @@ DeX가 중지된 상태에서만 바꿀 수 있습니다.
 보내며 중지·연결 종료·15초 신호 손실 시 자신이 만든 DeX 연결만 정리합니다. 15초는
 정리 시작 기준입니다.
 
-### 잠자기 방지 (미출시 변경)
+### Bluetooth 소리 (2.3.0)
+
+**숨김 DeX 시작 시 Bluetooth 소리 유지**는 휴대폰별 옵션이며 기본값은 꺼짐입니다. 시작할
+때 Samsung이 소리를 DeX로 옮기면 이전에 선택돼 있던 Bluetooth 출력으로 한 번 되돌리고,
+이후 직접 고른 출력은 바꾸지 않습니다. Mac 앱에서의 실기 동작은 **미확인**입니다.
+
+### 잠자기 방지 (2.3.0)
 
 휴대폰 미리보기 숨김(loopback / native DeX) 모드에서 기기별 **잠자기 방지**가
 켜져 있으면 호스트가 DXLoopback 실행 인자에 고정된 `keep-active`를 추가합니다.
@@ -219,8 +231,7 @@ loopback DeX가 전원·디스플레이 그룹 2, 내장 디스플레이가 그�
 않으므로 변경 전 Mac의 숨김 DeX는 USB·무선 모두 scrcpy `--keep-active`에만
 의존했습니다.
 
-이 트리는 공개된 v2.2.0 계열이며 새 helper를 배포하려면 새 버전·패키지가
-필요합니다. 해당 릴리스는 준비·서명·공증·게시하지 않았습니다. 아래 관찰에 사용한
+이 변경은 2.3.0에 포함됩니다. 아래 관찰에 사용한
 Mac 2.2 시험 빌드는 로컬 전용이며 릴리스용 서명·공증·게시를 하지 않았습니다.
 Git에서 제외된 `dist/local-keep-active-test/`의 패키지도 로컬 시험용입니다.
 구현은 [TECH_NOTES](TECH_NOTES.md), 전달받은 자동 검증 결과는
@@ -229,7 +240,7 @@ Git에서 제외된 `dist/local-keep-active-test/`의 패키지도 로컬 시험
 ### 제약
 
 Windows 판의 다른 창 화면 끄기 우선순위 조정은 Mac에 해당 공용 서비스가 없어
-옮기지 않았습니다. 미출시 helper 변경에서 숨김 DeX와 잠자기 방지가 켜져 있으면
+옮기지 않았습니다. 2.3.0에서는 숨김 DeX와 잠자기 방지가 켜져 있으면
 휴대폰 자체의 timeout을 막으므로 세션 내내 화면이 켜져 있거나 어두워진 채 남을 수
 있습니다. 패널이 실제로 어두워지는지와 배터리·발열 영향은 미확인입니다. 설계상
 수동 잠금을 막지 않으며, keep-active 세션 도중 수동 잠금 실기는 미확인입니다.

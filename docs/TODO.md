@@ -1,5 +1,11 @@
 # TODO
 
+## macOS 2.3.0
+
+- [ ] Publish the release, then move the README download links to 2.3.0.
+- [ ] Unverified on a real phone: code pairing, Bluetooth audio retention, 120 FPS,
+  direct receive saving, other Galaxy models, Intel Mac hardware.
+
 ## 2026-11-16 — Hidden-preview keep-active (unreleased)
 
 Observed entries below apply only to the same one Galaxy SM-S942N (Android 17 /
