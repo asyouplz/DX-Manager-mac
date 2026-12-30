@@ -61,14 +61,16 @@ namespace DexManager.Services
                     {
                         int id;
                         string reason;
-                        if (LoopbackDexProtocol.TryParseReady(e.Data, out id))
+                        // A null line means the helper's output has ended.
+                        if (e.Data == null) session.OutputEnded.Set();
+                        else if (LoopbackDexProtocol.TryParseReady(e.Data, out id))
                             Interlocked.CompareExchange(ref session.DisplayId, id, 0);
                         else if (LoopbackDexProtocol.TryParseInfo(e.Data, out reason))
                             _log.Info("Loopback helper: " + reason);
-                        else if (e.Data != null && e.Data.StartsWith(
+                        else if (e.Data.StartsWith(
                             "DXM_LOOPBACK_WARN ", StringComparison.Ordinal))
                             _log.Warning(LoopbackDexProtocol.DescribeWarning(e.Data));
-                        else if (e.Data != null && e.Data.StartsWith(
+                        else if (e.Data.StartsWith(
                             "DXM_LOOPBACK_ERROR ", StringComparison.Ordinal))
                         {
                             Interlocked.CompareExchange(ref session.Error,
@@ -166,6 +168,10 @@ namespace DexManager.Services
                         process.WaitForExit(1000);
                     }
                     closed = process.HasExited;
+                    // A timed WaitForExit does not wait for redirected output.
+                    // Read the last lines (such as cleanup_unconfirmed) before
+                    // Dispose drops them, but never hold shutdown for long.
+                    if (closed) session.OutputEnded.Wait(1000);
                 }
                 catch (Exception ex)
                 {
@@ -251,6 +257,7 @@ namespace DexManager.Services
             internal readonly string Token;
             internal Process Process;
             internal Timer Heartbeat;
+            internal readonly ManualResetEventSlim OutputEnded = new ManualResetEventSlim();
             internal int DisplayId;
             internal string Error;
             internal int Stopping;

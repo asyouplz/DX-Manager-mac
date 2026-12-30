@@ -80,7 +80,9 @@ internal static class FakeAdb
                 if (line == "STOP " + token)
                 {
                     Record(log, "STOP|" + serial + "|" + token);
-                    if (serial == "dxm-test-unconfirmed")
+                    if (serial == "dxm-test-late-report")
+                        Console.WriteLine("DXM_LOOPBACK_WARN keep_active_unavailable");
+                    if (serial is "dxm-test-unconfirmed" or "dxm-test-late-report")
                         Console.WriteLine("DXM_LOOPBACK_ERROR cleanup_unconfirmed");
                     Console.WriteLine("DXM_LOOPBACK_STOPPED");
                     return 0;

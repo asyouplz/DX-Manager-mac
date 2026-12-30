@@ -28,6 +28,7 @@ internal static class LoopbackLifecycleTests
         DisconnectedDeviceSkipsRemoteFileCleanup,
         ShutdownStopsExistingChannelWithoutNewAdbProcess,
         CleanupUnconfirmedIsRecordedSeparatelyFromChannelExit,
+        LateHelperOutputIsReadBeforeTheChannelCloses,
         WrongDeviceIdentityPreventsHelperTransfer,
         DeviceReplacementAfterPushPreventsHelperExecution
     };
@@ -366,6 +367,27 @@ internal static class LoopbackLifecycleTests
                 entry => entry.Contains("cleanup was not confirmed on the phone", StringComparison.Ordinal)), 2000),
             "Local process exit must not hide unconfirmed cleanup on the phone.");
         context.RequireNoOverlayMutation();
+    }
+
+    private static void LateHelperOutputIsReadBeforeTheChannelCloses()
+    {
+        using var context = new TestContext();
+        var service = new LoopbackDexService(context.Adb, context.Log);
+        const string serial = "dxm-test-late-report";
+        var lease = service.Start(serial, 1000, () => false, "serial:" + serial);
+        // Hold the output reader at the first of the helper's two last lines,
+        // so the helper has already exited before the second one is handled.
+        context.Log.EntryWritten += (_, _) =>
+        {
+            if (context.Log.GetSessionEntries().Last().Contains("keep_active_unavailable", StringComparison.Ordinal))
+                Thread.Sleep(500);
+        };
+        Require(service.Release(lease), "Late output must not block shutdown.");
+        Require(context.Lines.Contains("STOP|" + serial + "|" + lease.LoopbackSessionId),
+            "The helper must have exited through its own STOP command.");
+        Require(context.Log.GetSessionEntries().Count(entry =>
+                entry.Contains("cleanup was not confirmed on the phone", StringComparison.Ordinal)) == 1,
+            "The helper's last message must be handled before its channel is closed.");
     }
 
     private static void Require(bool condition, string message)
