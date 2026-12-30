@@ -31,9 +31,19 @@ see `tools/loopback/LICENSE`, `tools/loopback/NOTICE`, and the copies
 directory. Source and the reproducible build script are in `DXLoopback/` and
 `scripts/Build-DexLoopback.sh` of the source repository.
 
+## DX Companion and Pretendard
+
+`tools/companion/DX-Companion.apk` is the unmodified, officially signed DX
+Companion 3.0.0 (code 18) from the DX Manager project. It is installed only when
+the user chooses to install it on a selected phone. The APK contains Pretendard font
+files, licensed under the SIL Open Font License 1.1; see `Pretendard-LICENSE.txt`
+in the license directory.
+
+Official source: https://github.com/orioncactus/pretendard
+
 ## scrcpy
 
-The package includes the official static scrcpy 4.1 archive for the selected
+The package includes the official static scrcpy 5.0.1 archive for the selected
 Mac processor architecture. scrcpy and scrcpy-server are licensed under the
 Apache License, Version 2.0. The complete license supplied by the official
 archive is retained in `tools/scrcpy/LICENSE` and is also provided as
@@ -57,14 +67,14 @@ Platform-Tools information: https://developer.android.com/tools/releases/platfor
 
 ## Libraries linked into the static scrcpy client
 
-The official scrcpy 4.1 macOS build links libraries including SDL 3.4.12,
-FFmpeg 8.1.2, libusb 1.0.30, dav1d 1.5.3, and zlib. The package provides the
+The official scrcpy 5.0.1 macOS build links libraries including SDL 3.4.18,
+FFmpeg 9.0.2, libusb 1.0.30, dav1d 1.5.4, and zlib. The package provides the
 applicable LGPL 2.1, SDL/zlib, dav1d BSD 2-Clause, and zlib license texts in its
 `licenses` directory. Source and build information is available from:
 
-- https://github.com/Genymobile/scrcpy/blob/v4.1/release/build_macos.sh
+- https://github.com/Genymobile/scrcpy/blob/v5.0.1/release/build_macos.sh
 - https://ffmpeg.org/
-- https://github.com/libsdl-org/SDL/tree/release-3.4.12
+- https://github.com/libsdl-org/SDL/tree/release-3.4.18
 - https://github.com/libusb/libusb/tree/v1.0.30
 - https://code.videolan.org/videolan/dav1d
 - https://zlib.net/

@@ -11,6 +11,7 @@ namespace DexManager.Models
     public sealed class AppSettings
     {
         public const int CurrentSchemaVersion = 25;
+        public const int MaximumRecentCustomResolutions = 5;
 
         [DataMember(Order = 1)] public int SchemaVersion { get; set; }
         [DataMember(Order = 2)] public PathSettings Paths { get; set; }
@@ -37,6 +38,12 @@ namespace DexManager.Models
         [DataMember(Order = 16)]
         public List<DeviceWirelessConnectionProfile>
             DeviceWirelessConnectionProfiles { get; set; }
+        [DataMember(Order = 17)]
+        public List<RecentCustomResolutionSettings> RecentCustomResolutions
+        {
+            get;
+            set;
+        }
 
         public static AppSettings CreateDefault()
         {
@@ -52,6 +59,8 @@ namespace DexManager.Models
                     new List<DeviceRunSettingsProfile>(),
                 DeviceWirelessConnectionProfiles =
                     new List<DeviceWirelessConnectionProfile>(),
+                RecentCustomResolutions =
+                    new List<RecentCustomResolutionSettings>(),
                 Paths = new PathSettings
                 {
                     AdbPath = string.Empty,
@@ -441,6 +450,7 @@ namespace DexManager.Models
             NormalizeSingleWindowAppProfiles(
                 SingleWindowAppProfiles,
                 defaults.SingleWindowSlots[0]);
+            NormalizeRecentCustomResolutions();
             NormalizeDeviceRunSettingsProfiles(defaults);
             NormalizeDeviceWirelessConnectionProfiles(defaults);
             if (string.IsNullOrWhiteSpace(Paths.Win7AdbPath))
@@ -707,6 +717,8 @@ namespace DexManager.Models
                     profile.SingleWindowAppProfiles =
                         new List<SingleWindowAppProfile>();
                 }
+                if (profile.RememberedApps == null)
+                    profile.RememberedApps = new List<RememberedAppSettings>();
 
                 profile.VirtualDisplay.Width = NormalizeRange(
                     profile.VirtualDisplay.Width,
@@ -836,8 +848,16 @@ namespace DexManager.Models
             normalized = normalized.TrimEnd('/');
 
             var sharedStoragePath =
+                string.Equals(
+                    normalized,
+                    "/sdcard",
+                    System.StringComparison.Ordinal) ||
                 normalized.StartsWith(
                     "/sdcard/",
+                    System.StringComparison.Ordinal) ||
+                string.Equals(
+                    normalized,
+                    "/storage/emulated/0",
                     System.StringComparison.Ordinal) ||
                 normalized.StartsWith(
                     "/storage/emulated/0/",
@@ -947,6 +967,81 @@ namespace DexManager.Models
             };
         }
 
+        public bool RememberCustomResolution(int width, int height)
+        {
+            if (width < 320 || width > 4096 ||
+                height < 240 || height > 4096 ||
+                IsPresetResolution(width, height))
+            {
+                return false;
+            }
+            if (RecentCustomResolutions == null)
+                RecentCustomResolutions =
+                    new List<RecentCustomResolutionSettings>();
+
+            var existingIndex = RecentCustomResolutions.FindIndex(item =>
+                item != null && item.Width == width && item.Height == height);
+            if (existingIndex == 0) return false;
+            if (existingIndex > 0)
+                RecentCustomResolutions.RemoveAt(existingIndex);
+
+            RecentCustomResolutions.Insert(
+                0,
+                new RecentCustomResolutionSettings
+                {
+                    Width = width,
+                    Height = height
+                });
+            if (RecentCustomResolutions.Count > MaximumRecentCustomResolutions)
+            {
+                RecentCustomResolutions.RemoveRange(
+                    MaximumRecentCustomResolutions,
+                    RecentCustomResolutions.Count -
+                        MaximumRecentCustomResolutions);
+            }
+            return true;
+        }
+
+        public static bool IsPresetResolution(int width, int height)
+        {
+            return (width == 1280 && height == 720) ||
+                (width == 1600 && height == 900) ||
+                (width == 1920 && height == 1080) ||
+                (width == 2560 && height == 1440) ||
+                (width == 3840 && height == 2160) ||
+                (width == 1080 && height == 1920);
+        }
+
+        private void NormalizeRecentCustomResolutions()
+        {
+            var normalized = new List<RecentCustomResolutionSettings>(
+                MaximumRecentCustomResolutions);
+            var dimensions = new HashSet<long>();
+            foreach (var item in RecentCustomResolutions ??
+                new List<RecentCustomResolutionSettings>())
+            {
+                if (item == null ||
+                    item.Width < 320 || item.Width > 4096 ||
+                    item.Height < 240 || item.Height > 4096 ||
+                    IsPresetResolution(item.Width, item.Height))
+                {
+                    continue;
+                }
+
+                var key = ((long)item.Width << 32) | (uint)item.Height;
+                if (!dimensions.Add(key)) continue;
+                normalized.Add(new RecentCustomResolutionSettings
+                {
+                    Width = item.Width,
+                    Height = item.Height
+                });
+                if (normalized.Count == MaximumRecentCustomResolutions)
+                    break;
+            }
+
+            RecentCustomResolutions = normalized;
+        }
+
         private static void NormalizeSingleWindowAppProfiles(
             List<SingleWindowAppProfile> profiles,
             SingleWindowSlotSettings defaults)
@@ -987,7 +1082,7 @@ namespace DexManager.Models
                     System.Math.Min(640, profile.Dpi));
                 if (string.IsNullOrWhiteSpace(profile.BitRate))
                     profile.BitRate = defaults.BitRate;
-                if (profile.MaxFps != 30 && profile.MaxFps != 60)
+                if (!FrameRateRules.IsSupported(profile.MaxFps))
                     profile.MaxFps = defaults.MaxFps;
                 profile.AdditionalArguments =
                     (profile.AdditionalArguments ?? string.Empty).Trim();
@@ -1032,7 +1127,8 @@ namespace DexManager.Models
                 ReuseExistingDisplay = source.ReuseExistingDisplay,
                 CustomWidth = source.CustomWidth,
                 CustomHeight = source.CustomHeight,
-                HidePhonePreview = source.HidePhonePreview
+                HidePhonePreview = source.HidePhonePreview,
+                KeepBluetoothAudioOnDexStart = source.KeepBluetoothAudioOnDexStart
             };
         }
 

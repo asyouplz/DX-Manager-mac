@@ -25,7 +25,7 @@ DX Manager pushes the bundled jar to its own session path and holds an ADB shell
 with redirected stdin/stdout open:
 
 ```text
-CLASSPATH=/data/local/tmp/dxm-loopback-<token>.jar app_process / com.dxmanager.loopback.Main <token> [keep-active]
+CLASSPATH=/data/local/tmp/dxm-loopback-<token>.jar app_process / com.dxmanager.loopback.Main <token> [keep-active] [keep-bluetooth]
 ```
 
 `<token>` must be a fresh 32-character lowercase hexadecimal session identifier.
@@ -44,8 +44,23 @@ and stops sending signals while keeping the DeX session running. Without the
 argument, no user-activity signals are sent. Keep-active device behaviour,
 including its effect on phone timeout and DeX locking, is **unverified**.
 
+The optional last argument is the literal `keep-bluetooth`, placed after
+`keep-active` when both are used. Before the connect request the helper captures
+the single selected, connected Bluetooth media route. After the owned display is
+identified and before READY it watches media-route events for 4 seconds and, only
+if media moved to the Samsung DeX route (remote submix, address `0`), the original
+output is still connected exactly once and ownership holds, asks Samsung once to
+select that output again. It never retries, never changes later choices, writes no
+settings and has nothing to restore. Fixed `DXM_LOOPBACK_INFO bluetooth_*` reasons
+describe the outcome; an unavailable audio API produces
+`DXM_LOOPBACK_WARN bluetooth_unavailable` and the DeX session continues. Device
+behaviour is **unverified**. This logic is ported from the upstream DX Manager v3
+NativeDex helper.
+
 ```text
 DXM_LOOPBACK_READY <positive display ID>
+DXM_LOOPBACK_INFO bluetooth_<fixed reason>
+DXM_LOOPBACK_WARN bluetooth_unavailable
 DXM_LOOPBACK_WARN keep_active_unavailable
 DXM_LOOPBACK_ERROR <safe_reason>
 DXM_LOOPBACK_STOPPED
@@ -128,7 +143,7 @@ helper's Apache-2.0 license does not replace the main application's MIT license.
 무선 디스플레이 종류, 해당 실행의 이름과 MAC 주소, RTSP 시작 응답이 모두
 일치해야 화면 ID를 반환하며, 가장 큰 ID를 추측해 사용하지 않는다.
 
-실행 인자는 `<token>` 또는 `<token> keep-active`만 허용한다. 선택 인자
+실행 인자는 `<token> [keep-active] [keep-bluetooth]`만 이 순서로 허용한다. 선택 인자
 `keep-active`를 넣으면 READY 출력 직후부터 기존 250 ms 유지 루프에서
 4초마다 기본 디스플레이에 사용자 활동 신호를 보낸다. 이 신호는 PC의
 세션 생존 기간에만 보내며 설정을 기록하지 않는다. 복원할 전원 상태는
@@ -137,6 +152,15 @@ helper's Apache-2.0 license does not replace the main application's MIT license.
 출력하고 활동 신호만 중단하며 DeX 세션은 유지한다. 선택 인자가 없으면
 활동 신호를 보내지 않는다. 휴대폰 화면 시간 초과와 DeX 잠금 방지 효과를
 포함한 keep-active의 실제 기기 동작은 **미확인**이다.
+
+선택 인자 `keep-bluetooth`를 넣으면 연결 요청 전에 선택돼 있던 연결된 Bluetooth
+미디어 경로 하나를 기록한다. 소유 디스플레이를 확인한 뒤 READY 전부터 4초 동안 경로
+이벤트를 보고, 미디어가 Samsung DeX 경로(remote submix, 주소 `0`)로 옮겨졌고 원래
+출력이 정확히 하나 연결돼 있으며 소유가 유지될 때만 그 출력을 한 번 다시 선택한다.
+재시도하지 않고 이후 선택을 바꾸지 않으며 설정을 기록하지 않는다. 결과는 고정 사유
+`DXM_LOOPBACK_INFO bluetooth_*`로 출력하고, 오디오 API를 쓸 수 없으면
+`DXM_LOOPBACK_WARN bluetooth_unavailable`을 출력하며 DeX는 유지한다. 실제 기기 동작은
+**미확인**이다. 원본 DX Manager v3 NativeDex helper의 로직을 옮겼다.
 
 이미 외부 화면·보조 화면·무선 DeX 또는 삼성 데스크톱 모드가 실행 중이면
 기존 연결을 끊지 않고 새 실행을 거부한다. 종료 때도 현재 연결의 이름과

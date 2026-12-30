@@ -1,0 +1,4 @@
+# Keep the official Companion files byte for byte.
+companion/release/** -text
+companion/integration/** -text
+companion/licenses/** -text -whitespace

@@ -9,6 +9,7 @@ on:
       - "DexManager.Core/**"
       - "DexManager.Mac/**"
       - "DexManager.MultiDeviceTests/**"
+      - "DexManager.ServiceTests/**"
       - "DexManager.Tests/**"
       - "DexManager/licenses/**"
       - "DexManager/config/README.txt"
@@ -27,6 +28,7 @@ on:
       - "scripts/app_icon.icns"
       - "tools/loopback/**"
       - "DXLoopback/**"
+      - "companion/**"
   push:
     branches:
       - main
@@ -39,6 +41,7 @@ on:
       - "DexManager.Core/**"
       - "DexManager.Mac/**"
       - "DexManager.MultiDeviceTests/**"
+      - "DexManager.ServiceTests/**"
       - "DexManager.Tests/**"
       - "DexManager/licenses/**"
       - "DexManager/config/README.txt"
@@ -57,12 +60,13 @@ on:
       - "scripts/app_icon.icns"
       - "tools/loopback/**"
       - "DXLoopback/**"
+      - "companion/**"
   workflow_dispatch:
     inputs:
       version:
         description: Version used in the generated ZIP filenames
         required: true
-        default: "2.2.0"
+        default: "2.3.0"
       require_notarization:
         description: Fail unless Developer ID signing and Apple notarization succeed
         type: boolean
@@ -103,7 +107,7 @@ jobs:
           elif [[ -n "$REQUESTED_VERSION" ]]; then
             version="$REQUESTED_VERSION"
           else
-            version="2.2.0"
+            version="2.3.0"
           fi
           echo "DXM_PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
 
@@ -120,6 +124,16 @@ jobs:
 
       - name: Run multi-device foundation tests
         run: dotnet run --project DexManager.MultiDeviceTests/DexManager.MultiDeviceTests.csproj --configuration Release --no-build
+
+      - name: Run wireless and DeX service tests
+        run: |
+          tests=DexManager.ServiceTests/bin/Release/net8.0/DexManager.ServiceTests
+          "$tests" loopback & loopback=$!
+          "$tests" wireless & wireless=$!
+          "$tests" dex & dex=$!
+          result=0
+          for suite in $loopback $wireless $dex; do wait "$suite" || result=1; done
+          exit "$result"
 
       - name: Run native desktop controls checks
         run: scripts/Test-MacDesktopControls.sh
@@ -185,7 +199,7 @@ jobs:
             echo "::warning::Developer ID signing is enabled without notarization; Gatekeeper will still warn."
           fi
 
-      - name: Build and verify portable ZIP
+      - name: Build and verify ZIP and DMG
         run: >-
           scripts/Package-Mac-Release.sh
           --rid "${{ matrix.rid }}"
@@ -217,6 +231,8 @@ jobs:
           path: |
             dist/DX-Manager-v${{ env.DXM_PACKAGE_VERSION }}-macos-${{ matrix.package_arch }}.zip
             dist/DX-Manager-v${{ env.DXM_PACKAGE_VERSION }}-macos-${{ matrix.package_arch }}.zip.sha256
+            dist/DX-Manager-v${{ env.DXM_PACKAGE_VERSION }}-macos-${{ matrix.package_arch }}.dmg
+            dist/DX-Manager-v${{ env.DXM_PACKAGE_VERSION }}-macos-${{ matrix.package_arch }}.dmg.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
@@ -245,12 +261,16 @@ jobs:
           expected=(
             "DX-Manager-v${version}-macos-arm64.zip"
             "DX-Manager-v${version}-macos-arm64.zip.sha256"
+            "DX-Manager-v${version}-macos-arm64.dmg"
+            "DX-Manager-v${version}-macos-arm64.dmg.sha256"
             "DX-Manager-v${version}-macos-x64.zip"
             "DX-Manager-v${version}-macos-x64.zip.sha256"
+            "DX-Manager-v${version}-macos-x64.dmg"
+            "DX-Manager-v${version}-macos-x64.dmg.sha256"
           )
           mapfile -t actual < <(find release-assets -type f -print | sort)
           if [[ "${#actual[@]}" -ne "${#expected[@]}" ]]; then
-            echo "Expected exactly four release files, found ${#actual[@]}." >&2
+            echo "Expected exactly eight release files, found ${#actual[@]}." >&2
             exit 1
           fi
           for filename in "${expected[@]}"; do
@@ -262,7 +282,9 @@ jobs:
           (
             cd release-assets
             sha256sum --check "DX-Manager-v${version}-macos-arm64.zip.sha256"
+            sha256sum --check "DX-Manager-v${version}-macos-arm64.dmg.sha256"
             sha256sum --check "DX-Manager-v${version}-macos-x64.zip.sha256"
+            sha256sum --check "DX-Manager-v${version}-macos-x64.dmg.sha256"
           )
 
       - name: Create draft release with verified packages

@@ -8,6 +8,7 @@ import java.util.Set;
 final class SessionPolicy {
     static final long HEARTBEAT_NS = 15_000_000_000L;
     static final String KEEP_ACTIVE_ARGUMENT = "keep-active";
+    static final String KEEP_BLUETOOTH_ARGUMENT = "keep-bluetooth";
     static final long KEEP_ACTIVE_NS = 4_000_000_000L;
     private final String token;
     private volatile long heartbeat;
@@ -23,10 +24,18 @@ final class SessionPolicy {
     }
     void stop() { stopped = true; }
     boolean expired(long now) { return stopped || now - heartbeat >= HEARTBEAT_NS; }
+    /** token [keep-active] [keep-bluetooth]; each option at most once, in this fixed order. */
     static boolean validArguments(String[] args) {
-        return args != null && (args.length == 1 || args.length == 2)
-                && args[0] != null && args[0].matches("[0-9a-f]{32}")
-                && (args.length == 1 || KEEP_ACTIVE_ARGUMENT.equals(args[1]));
+        if (args == null || args.length < 1 || args.length > 3
+                || args[0] == null || !args[0].matches("[0-9a-f]{32}")) return false;
+        if (args.length == 1) return true;
+        if (args.length == 2)
+            return KEEP_ACTIVE_ARGUMENT.equals(args[1]) || KEEP_BLUETOOTH_ARGUMENT.equals(args[1]);
+        return KEEP_ACTIVE_ARGUMENT.equals(args[1]) && KEEP_BLUETOOTH_ARGUMENT.equals(args[2]);
+    }
+    static boolean hasOption(String[] args, String option) {
+        for (int i = 1; i < args.length; i++) if (option.equals(args[i])) return true;
+        return false;
     }
     static boolean keepActiveDue(long dueNanos, long nowNanos) {
         return nowNanos - dueNanos >= 0;

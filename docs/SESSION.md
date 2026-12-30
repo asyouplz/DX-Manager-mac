@@ -1,6 +1,20 @@
 # Session Handoff
 
-마지막 갱신: 2026-11-16
+마지막 갱신: 2026-12-30
+
+## 2026-12-30 — macOS 2.3.0
+
+- Branch `feat/macos-2.3.0`. Scope: [release notes](RELEASE_NOTES_macos-v2.3.0.md) and
+  [MACOS_GUI_PARITY.md](MACOS_GUI_PARITY.md). Windows sources were not changed.
+- Checked on Apple Silicon: build 0 warnings / 0 errors, xUnit 202, multi-device 39,
+  service tests 31 loopback + 12 wireless + 6 DeX start, native controls 17.
+- The maintainer approved bundling the official Companion (3.0.0 / code 18, from
+  maze-mei/DX-Manager v3.5.0) and asked for a DMG. `Package-Mac-Release.sh --include-app`
+  now creates both a ZIP and a DMG with the same app.
+- `DexManager.ServiceTests` runs the wireless and hidden-DeX checks against simulated
+  phones. The maintainer approved publishing `macos-v2.3.0`
+  with DMG files. The packages are built and checked on the maintainer's Mac because
+  GitHub had no free Apple Silicon runner; README links point to that release.
 
 ## 2026-11-16 — Loopback keep-active documentation (unreleased)
 

@@ -1,7 +1,7 @@
 # DX Manager for macOS 사용 및 개발 가이드
 
-> macOS 2.1.0: open `.app` for the native GUI. Start with the [current package guide](PACKAGE_README_MACOS.md) and [GUI scope](MACOS_GUI_PARITY.md). The terminal instructions below also document the older 2.0.2 edition.
-> macOS 2.1.0은 `.app`에서 네이티브 GUI를 엽니다. [현재 사용법](PACKAGE_README_MACOS.md)과 [대응 범위](MACOS_GUI_PARITY.md)를 먼저 확인하세요. 아래 터미널 설명에는 이전 2.0.2의 기록도 포함됩니다.
+> macOS `2.3.0`: open `.app` for the native GUI. Start with the [current package guide](PACKAGE_README_MACOS.md) and [GUI scope](MACOS_GUI_PARITY.md). The terminal instructions below also document the older 2.0.2 edition.
+> macOS `2.3.0`은 `.app`에서 네이티브 GUI를 엽니다. [현재 사용법](PACKAGE_README_MACOS.md)과 [대응 범위](MACOS_GUI_PARITY.md)를 먼저 확인하세요. 아래 터미널 설명에는 이전 2.0.2의 기록도 포함됩니다.
 
 <p align="center">
   <b>Samsung DeX & 다중 가상 디스플레이 매니저 for macOS (.NET 8 Native Edition)</b>
@@ -109,7 +109,7 @@ One UI 속성값 `90000`)에서 `2.0.2-preview.2`로 수행했습니다. DeX 시
   - Intel Mac (x86_64)
 - **포터블 ZIP 사용자**: Homebrew, .NET, scrcpy와 ADB를 별도로 설치하지
   않습니다. Mac 아키텍처에 맞게 미리 빌드된 ZIP에 self-contained .NET
-  런타임, scrcpy 4.1, ADB와 scrcpy 서버가 포함됩니다.
+  런타임, scrcpy 5.0.1, ADB, scrcpy 서버와 공식 Companion APK가 포함됩니다.
 - **소스 개발자**: `global.json`에 지정된 .NET 8 SDK가 필요합니다.
 - **지원 스마트폰**:
   - Samsung Galaxy 기기 중 Samsung DeX를 지원하는 기기 (Galaxy S시리즈, Note시리즈, Z Fold시리즈, Tab S시리즈 등)
@@ -122,10 +122,10 @@ One UI 속성값 `90000`)에서 `2.0.2-preview.2`로 수행했습니다. DeX 시
 
 ### 3.1 Mac에 맞는 ZIP 선택
 
-- Apple M 시리즈 Mac: `DX-Manager-v<version>-macos-arm64.zip`
-- Intel Mac: `DX-Manager-v<version>-macos-x64.zip`
+- Apple M 시리즈 Mac: `DX-Manager-v2.3.0-macos-arm64.zip`
+- Intel Mac: `DX-Manager-v2.3.0-macos-x64.zip`
 
-여기서 `<version>`은 공개된 Release 버전(예: `2.0.2`)으로 바꿉니다. ZIP 안의
+여기서 `2.3.0`은 공개된 Release 버전(예: `2.0.2`)으로 바꿉니다. ZIP 안의
 문서에는 패키징 시 실제 버전이 자동 반영됩니다.
 
 저장소의 GitHub Actions workflow는 `macos-15` Apple Silicon 실행 환경과
@@ -182,6 +182,9 @@ dotnet test DexManager.Mac.sln -c Release
 
 # 39개 다중 기기 세션 격리 회귀 테스트 실행
 dotnet run --project DexManager.MultiDeviceTests -c Release
+
+# 무선·숨김 DeX·DeX 시작 서비스 테스트 (가상 휴대폰 사용)
+dotnet run --project DexManager.ServiceTests -c Release
 ```
 
 ### 4.3 아키텍처별 포터블 ZIP 생성
@@ -198,7 +201,7 @@ scripts/Package-Mac-Release.sh --rid osx-arm64 --version 2.0.2 --include-app
 ```
 
 스크립트는 DX Manager와 ADB proxy를 지정한 RID로 미리 publish하고, 공식
-scrcpy 4.1 정적 빌드의 SHA-256을 확인한 뒤 번들합니다. 생성한 ZIP을 새 임시
+scrcpy 5.0.1 정적 빌드, 숨김 DeX 보조 파일과 Companion APK의 SHA-256을 확인한 뒤 번들합니다. 생성한 ZIP을 새 임시
 폴더에 다시 풀어 실행 권한, CPU 아키텍처, 외부 Homebrew 경로 의존성, 버전,
 라이선스와 사용자 데이터 제외 여부를 검사합니다.
 
@@ -284,17 +287,18 @@ dotnet run --project DexManager.Mac
 4. **`[4] Stop Single App Window`**:
    - 특정 단일 앱 슬롯 또는 전체(`A`) 단일 앱 창을 종료하고 리소스를 반환합니다.
 5. **`[5] Wireless ADB Management`**:
-   - **1. USB를 무선 모드로 전환**: USB로 연결된 기기에 `tcpip 5555`를 자동 적용하고 무선 엔드포인트로 전환합니다.
+   - **1. USB를 무선 모드로 전환**: Android 11 이상에서는 휴대폰의 무선 디버깅을 켜고 연결합니다. USB 디버깅을 끈 뒤 끊기면 휴대폰에서 무선 디버깅을 껐다 켜면 자동으로 다시 연결합니다. 사용할 수 없으면 USB 디버깅에 의존하는 `tcpip 5555`로 연결합니다.
    - **2. 무선 기기 직접 연결**: IP 주소와 포트(기본 5555)를 입력하여 Wi-Fi 경유로 연결합니다.
    - **3. 무선 연결 해제**: 활성화된 무선 세션을 정상 종료합니다.
+   - **4. 코드로 페어링**: 휴대폰 무선 디버깅 화면의 IP·페어링 포트·코드로 등록합니다(Android 11 이상).
 6. **`[6] File Transfer Coordinator`**:
    - Mac의 로컬 파일이나 디렉토리 경로를 스마트폰의 대상 폴더(기본: `/sdcard/Download`)로 전송(ADB Push)합니다.
 7. **`[7] Diagnostics & Environment`**:
    - ADB, Scrcpy, .NET 8 런타임, 디바이스 SDK/One UI 버전, Companion 권한 상태를 종합 진단하여 점검 결과를 출력합니다.
 8. **`[8] DX Companion Guardian`**:
-   - 설치된 Companion의 상태와 권한을 확인합니다. 현재 macOS 공개 ZIP에는 Companion APK가 없으므로 자동 설치는 사용할 수 없습니다. 검증된 APK가 실제로 포함된 개발 빌드에서만 해시와 서명을 확인한 뒤 설치 메뉴가 동작합니다.
+   - 설치된 Companion의 상태와 권한을 확인합니다. 공식 Companion 3.0.0(코드 18) APK가 포함됩니다. 자동으로 설치하지 않으며, 설치를 선택하면 해시와 서명을 확인한 뒤 선택한 휴대폰에만 설치합니다.
 9. **`[9] Settings & Configuration`**:
-   - 가상 디스플레이 가로/세로 해상도, DPI(기본: 160~240), 스트리밍 비트레이트(예: 16M, 24M), 최대 FPS(60/120), 화면 끄기(TurnScreenOff), 절전모드 방지(StayAwake) 설정을 인터랙티브하게 변경하고 영구 저장합니다.
+   - 가상 디스플레이 가로/세로 해상도, DPI(기본: 160~240), 스트리밍 비트레이트(예: 16M, 24M), 최대 FPS(0~240, 120 이상은 시작할 때마다 확인), 화면 끄기(TurnScreenOff), 절전모드 방지(StayAwake) 설정을 인터랙티브하게 변경하고 영구 저장합니다.
 - **`[S] Select Active Device`**: 연결된 여러 대의 갤럭시 기기 중 제어할 대상 기기를 전환합니다.
 - **`[L] View Recent Logs`**: 실시간 세션 로그 및 ADB 트랜잭션 기록을 확인합니다.
 - **`[C] Clear Screen`**: 터미널 화면을 정리하고 배너와 대시보드를 다시 그립니다.

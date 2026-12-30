@@ -48,16 +48,19 @@ namespace DexManager.Services
     public sealed class DisplayCleanupPermissionService
     {
         public const string PackageName =
-            "io.github.mazemei.dxdisplaycleanup";
+            DXCompanionShared.CompanionRelease.PackageName;
         public const string PermissionName =
             "android.permission.WRITE_SECURE_SETTINGS";
-        public const int BundledVersionCode = 6;
-        public const string BundledVersionName = "2.0.0";
+        public const int BundledVersionCode = DXCompanionShared.CompanionRelease.VersionCode;
+        public const string BundledVersionName = DXCompanionShared.CompanionRelease.VersionName;
+        // Phones that still have an older official Companion keep working.
+        public const int MinimumTransferVersionCode = 3;
+        public const int MinimumGuardianVersionCode = 6;
 
         internal const string ExpectedCertificateSha256 =
-            "AD615803C63760439750C36801E8152AB8664C60EE481EF1473F1DF5E80733BE";
+            DXCompanionShared.CompanionRelease.CertificateSha256;
         private const string ExpectedBundledApkSha256 =
-            "7CD40017789E22440DCA0291AB0C45ADB564A19D8A623E669F373395536B880F";
+            DXCompanionShared.CompanionRelease.ApkSha256;
         private static readonly string BundledApkRelativePath =
             Path.Combine("tools", "companion", "DX-Companion.apk");
 
@@ -159,11 +162,22 @@ namespace DexManager.Services
             }
         }
 
+        // The .app keeps non-code files in Contents/Resources instead of
+        // beside the executable. Both locations are hash-checked below.
+        internal static string FindBundledApk(string baseDirectory)
+        {
+            var portable = Path.Combine(baseDirectory, BundledApkRelativePath);
+            var bundled = Path.GetFullPath(Path.Combine(
+                baseDirectory, "..", "Resources", BundledApkRelativePath));
+            return !File.Exists(portable) && File.Exists(bundled)
+                ? bundled
+                : portable;
+        }
+
         public BundledCompanionStatus InspectBundledApk()
         {
-            var apkPath = Path.Combine(
-                AppDomain.CurrentDomain.BaseDirectory,
-                BundledApkRelativePath);
+            var apkPath = FindBundledApk(
+                AppDomain.CurrentDomain.BaseDirectory);
             if (!File.Exists(apkPath))
             {
                 return BundledStatus(

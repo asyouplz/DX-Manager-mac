@@ -2,17 +2,18 @@
 
 set -euo pipefail
 
-script_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-repository_root="$(cd "$script_directory/.." && pwd)"
+# Physical paths: a symlinked checkout changes the embedded resource names.
+script_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+repository_root="$(cd "$script_directory/.." && pwd -P)"
 
-version="2.2.0"
+version="2.3.0"
 rid=""
 output_directory="$repository_root/dist"
 scrcpy_archive=""
 skip_tests=0
 include_app=0
 
-scrcpy_version="4.1"
+scrcpy_version="5.0.1"
 dotnet_runtime_version="8.0.30"
 dotnet_license_url="https://raw.githubusercontent.com/dotnet/runtime/v8.0.30/LICENSE.TXT"
 dotnet_license_sha256="cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310"
@@ -27,11 +28,12 @@ Usage:
   scripts/Package-Mac-Release.sh --rid osx-arm64|osx-x64 [options]
 
 Options:
-  --version VERSION          Package version (default: 2.2.0)
+  --version VERSION          Package version (default: 2.3.0)
   --output-dir DIRECTORY    Generated ZIP directory (default: ./dist)
   --scrcpy-archive FILE     Use an already downloaded official scrcpy archive
   --skip-tests              Skip the test suites (intended only after CI tests)
   --include-app             Also include a Finder-launchable DX Manager.app
+                            and create a DMG with the same app
   -h, --help                Show this help
 
 Signing (environment variables; all optional):
@@ -47,7 +49,7 @@ Signing (environment variables; all optional):
 
 Examples:
   scripts/Package-Mac-Release.sh --rid osx-arm64
-  scripts/Package-Mac-Release.sh --rid osx-x64 --version 2.2.0
+  scripts/Package-Mac-Release.sh --rid osx-x64 --version 2.3.0
 EOF
 }
 
@@ -160,13 +162,13 @@ case "$rid" in
         package_arch="arm64"
         binary_arch="arm64"
         scrcpy_asset_arch="aarch64"
-        scrcpy_sha256="20fd47c9014dd5e0fa77091f3cb7adbda8445a360c4584aeaa0150b5b3988ff3"
+        scrcpy_sha256="33611e51977a8289e2e124b220f727895181ef2eb9060e0987a4dc2db9cf0d6b"
         ;;
     osx-x64)
         package_arch="x64"
         binary_arch="x86_64"
         scrcpy_asset_arch="x86_64"
-        scrcpy_sha256="ee2a7223bc8dbdc4f482db1134bcf441178dafb833492b71ca4c22090c58ce72"
+        scrcpy_sha256="31a5467a9e907f162b093267cbbab1276b15c6e709c2ea8159566a8d165beb50"
         ;;
     *)
         fail "unsupported RID '$rid'; use osx-arm64 or osx-x64"
@@ -185,9 +187,10 @@ require_command unzip
 require_command zip
 require_command date
 require_command sed
+require_command plutil
 if [[ $include_app -eq 1 ]]; then
     require_command clang
-    require_command plutil
+    require_command hdiutil
 fi
 
 sign_identity="${DXM_CODESIGN_IDENTITY:--}"
@@ -251,7 +254,9 @@ fi
     fail "SOURCE_DATE_EPOCH must contain Unix epoch seconds: $source_date_epoch"
 normalized_timestamp="$(date -u -r "$source_date_epoch" +%Y%m%d%H%M.%S)"
 
+dmg_mount=""
 cleanup() {
+    [[ -z "$dmg_mount" ]] || hdiutil detach "$dmg_mount" -force -quiet || true
     case "$work_root" in
         "$temporary_base"/dx-manager-macos-package.*)
             rm -rf -- "$work_root"
@@ -271,6 +276,8 @@ if [[ $skip_tests -eq 0 ]]; then
     dotnet test "$repository_root/DexManager.Tests/DexManager.Tests.csproj" \
         --configuration Release --nologo
     dotnet run --project "$repository_root/DexManager.MultiDeviceTests/DexManager.MultiDeviceTests.csproj" \
+        --configuration Release
+    dotnet run --project "$repository_root/DexManager.ServiceTests/DexManager.ServiceTests.csproj" \
         --configuration Release
 fi
 
@@ -312,6 +319,9 @@ dotnet publish "$repository_root/DexManager.AdbProxy/DexManager.AdbProxy.csproj"
 
 [[ -f "$main_publish/DXManager.Mac" ]] || fail "DXManager.Mac publish output is missing"
 [[ -f "$proxy_publish/DXMAdbProxy" ]] || fail "DXMAdbProxy publish output is missing"
+for resource in DexManager.Resources.Strings.resources DexManager.Resources.Strings.ko.resources; do
+    LC_ALL=C grep -aqF "$resource" "$main_publish/DXManager.Mac" || fail "missing embedded text: $resource"
+done
 
 scrcpy_archive_name="scrcpy-macos-$scrcpy_asset_arch-v$scrcpy_version.tar.gz"
 scrcpy_download="$work_root/$scrcpy_archive_name"
@@ -337,7 +347,7 @@ done
 package_parent="$work_root/package"
 package_root="$package_parent/DX Manager"
 mkdir -p "$package_root/tools/scrcpy" "$package_root/tools/adb-proxy" \
-    "$package_root/tools/loopback" \
+    "$package_root/tools/loopback" "$package_root/tools/companion" \
     "$package_root/config" "$package_root/licenses" "$package_root/docs"
 
 cp "$main_publish/DXManager.Mac" "$package_root/DXManager.Mac"
@@ -353,6 +363,17 @@ for loopback_file in dxm-loopback.jar dxm-loopback.jar.sha256 LICENSE NOTICE; do
 done
 cp "$repository_root/tools/loopback/LICENSE" "$package_root/licenses/dxm-loopback-LICENSE.txt"
 cp "$repository_root/tools/loopback/NOTICE" "$package_root/licenses/dxm-loopback-NOTICE.txt"
+# Official signed Companion. The app installs it only when the user chooses to.
+companion_root="$repository_root/companion"
+companion_apk="$companion_root/$(plutil -extract ApkRelativePath raw -o - "$companion_root/release.json")"
+companion_sha256="$(plutil -extract ApkSha256 raw -o - "$companion_root/release.json" | tr 'A-F' 'a-f')"
+[[ -f "$companion_apk" ]] || fail "the signed DX Companion APK is missing: $companion_apk"
+verify_sha256 "$companion_apk" "$companion_sha256" "DX Companion APK"
+grep -qi "ApkSha256 = \"$companion_sha256\"" "$companion_root/integration/CompanionRelease.cs" ||
+    fail "the app's Companion constants do not match companion/release.json"
+cp "$companion_apk" "$package_root/tools/companion/DX-Companion.apk"
+cp "$companion_root/licenses/Pretendard-LICENSE.txt" "$package_root/tools/companion/"
+cp "$companion_root/licenses/Pretendard-LICENSE.txt" "$package_root/licenses/"
 cp "$repository_root/build/macos/Start DX Manager.command" \
     "$package_root/Start DX Manager.command"
 cp "$repository_root/build/macos/PORTABLE_PACKAGE.txt" \
@@ -401,6 +422,8 @@ for required in \
     "tools/scrcpy/adb" \
     "tools/loopback/dxm-loopback.jar" \
     "tools/loopback/NOTICE" \
+    "tools/companion/DX-Companion.apk" \
+    "licenses/Pretendard-LICENSE.txt" \
     "licenses/THIRD_PARTY_NOTICES.md" \
     "licenses/dotnet-LICENSE.txt" \
     "licenses/dotnet-THIRD-PARTY-NOTICES.txt"; do
@@ -521,6 +544,8 @@ if [[ $include_app -eq 1 ]]; then
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><false/>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSLocalNetworkUsageDescription</key><string>DX Manager connects to your phone over Wi-Fi with Android wireless debugging. / 무선 디버깅으로 휴대폰에 연결할 때 사용합니다.</string>
+  <key>NSBonjourServices</key><array><string>_adb-tls-connect._tcp</string><string>_adb-tls-pairing._tcp</string><string>_adb._tcp</string></array>
   <key>NSHumanReadableCopyright</key><string>DX Manager by maze; macOS port by kimdongup; community distribution by asyouplz. MIT License.</string>
 </dict></plist>
 EOF
@@ -631,6 +656,52 @@ if [[ $include_app -eq 1 ]]; then
     codesign --verify --deep --strict "$extracted_app"
 fi
 
+if [[ $include_app -eq 1 ]]; then
+    # The DMG holds the verified app from the ZIP and a shortcut for installing it.
+    dmg_path="$output_directory/DX-Manager-v$version-macos-$package_arch.dmg"
+    staged_dmg="$output_staging/$(basename "$dmg_path")"
+    dmg_source="$work_root/dmg"
+    mkdir -p "$dmg_source"
+    ditto "$extracted_app" "$dmg_source/DX Manager.app"
+    ln -s /Applications "$dmg_source/Applications"
+    cp "$repository_root/build/macos/APP_FIRST_RUN.txt" "$dmg_source/Read Me.txt"
+    for attempt in 1 2 3; do
+        # hdiutil can be briefly busy on shared CI machines.
+        hdiutil create -quiet -ov -volname "DX Manager $version" -fs HFS+ \
+            -format UDZO -srcfolder "$dmg_source" "$staged_dmg" && break
+        [[ $attempt -lt 3 ]] || fail "could not create the DMG"
+        sleep 3
+    done
+    if [[ "$sign_identity" != "-" ]]; then
+        sign_code "$staged_dmg"
+    fi
+    if [[ $notarize -eq 1 ]]; then
+        xcrun notarytool submit "$staged_dmg" \
+            --key "$DXM_NOTARY_KEY_PATH" --key-id "$DXM_NOTARY_KEY_ID" \
+            --issuer "$DXM_NOTARY_ISSUER" --wait --timeout 45m
+        xcrun stapler staple "$staged_dmg"
+        xcrun stapler validate "$staged_dmg"
+    fi
+    hdiutil verify -quiet "$staged_dmg"
+    mkdir -p "$work_root/mount"
+    hdiutil attach -quiet -readonly -nobrowse -noautoopen \
+        -mountpoint "$work_root/mount" "$staged_dmg"
+    dmg_mount="$work_root/mount"
+    [[ "$(readlink "$dmg_mount/Applications")" == "/Applications" ]] ||
+        fail "the DMG has no Applications shortcut"
+    codesign --verify --deep --strict "$dmg_mount/DX Manager.app"
+    diff -r "$extracted_app" "$dmg_mount/DX Manager.app" ||
+        fail "the DMG app differs from the verified ZIP app"
+    if [[ "$host_arch" == "$binary_arch" ]]; then
+        TMPDIR="$extracted_smoke_tmp" \
+            "$dmg_mount/DX Manager.app/Contents/MacOS/DXManager.Launcher" --verify
+    fi
+    hdiutil detach -quiet "$dmg_mount" || hdiutil detach -quiet -force "$dmg_mount"
+    dmg_mount=""
+    dmg_hash="$(sha256_file "$staged_dmg")"
+    printf '%s  %s\n' "$dmg_hash" "$(basename "$dmg_path")" > "$staged_dmg.sha256"
+fi
+
 zip_hash="$(sha256_file "$staged_zip")"
 printf '%s  %s\n' "$zip_hash" "$(basename "$zip_path")" > "$staged_checksum"
 
@@ -662,3 +733,9 @@ fi
 echo "Portable macOS package: $zip_path"
 echo "SHA-256: $zip_hash"
 echo "Checksum file: $checksum_path"
+if [[ $include_app -eq 1 ]]; then
+    mv -f -- "$staged_dmg" "$dmg_path"
+    mv -f -- "$staged_dmg.sha256" "$dmg_path.sha256"
+    echo "Disk image: $dmg_path"
+    echo "SHA-256: $dmg_hash"
+fi

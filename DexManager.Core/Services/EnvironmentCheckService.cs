@@ -16,6 +16,7 @@ namespace DexManager.Services
         private readonly SettingsService _settingsService;
         private readonly AppSettings _settings;
         private readonly Func<string> _targetSerialProvider;
+        private readonly Func<string> _scrcpyVersionProvider;
 
         public EnvironmentCheckService(
             AdbService adbService,
@@ -24,7 +25,8 @@ namespace DexManager.Services
             LogService logService,
             SettingsService settingsService,
             AppSettings settings,
-            Func<string> targetSerialProvider = null)
+            Func<string> targetSerialProvider = null,
+            Func<string> scrcpyVersionProvider = null)
         {
             _adbService = adbService;
             _scrcpyService = scrcpyService;
@@ -33,6 +35,7 @@ namespace DexManager.Services
             _settingsService = settingsService;
             _settings = settings;
             _targetSerialProvider = targetSerialProvider ?? (() => string.Empty);
+            _scrcpyVersionProvider = scrcpyVersionProvider;
         }
 
         public IList<EnvironmentCheckItem> Run()
@@ -61,6 +64,7 @@ namespace DexManager.Services
                     "Environment.FileTransferHelper"),
                 proxyCandidate);
             AddAdbVersionCheck(results);
+            AddScrcpyVersionCheck(results);
 
             results.Add(new EnvironmentCheckItem
             {
@@ -127,6 +131,35 @@ namespace DexManager.Services
             _logService.Info(LocalizationService.Get(
                 "Log.Environment.Completed"));
             return results;
+        }
+
+        private void AddScrcpyVersionCheck(
+            ICollection<EnvironmentCheckItem> results)
+        {
+            var version = string.Empty;
+            try
+            {
+                version = _scrcpyVersionProvider != null
+                    ? _scrcpyVersionProvider()
+                    : _scrcpyService != null
+                        ? _scrcpyService.ReadReportedVersion()
+                        : string.Empty;
+            }
+            catch
+            {
+                // Reported below as a version that could not be read.
+            }
+            var known = !string.IsNullOrWhiteSpace(version);
+            results.Add(new EnvironmentCheckItem
+            {
+                Name = LocalizationService.Get("Environment.ScrcpyVersion"),
+                Status = known
+                    ? EnvironmentCheckStatus.Passed
+                    : EnvironmentCheckStatus.Warning,
+                Message = known
+                    ? version
+                    : LocalizationService.Get("Update.VersionUnavailable")
+            });
         }
 
         private void AddAdbVersionCheck(

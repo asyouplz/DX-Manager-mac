@@ -136,6 +136,7 @@ typedef void (^DXReply)(id data, NSString *error);
 @property NSMutableSet<NSString *> *autoStarted;
 @property NSButton *startButton;
 @property NSButton *stopButton;
+@property NSPopUpButton *resolutionBox;
 @end
 
 @implementation DXApp
@@ -170,7 +171,7 @@ typedef void (^DXReply)(id data, NSString *error);
 - (NSString *)textValue:(NSString *)key { return ((NSTextField *)self.fields[key]).stringValue ?: @""; }
 - (BOOL)checkValue:(NSString *)key { return ((NSButton *)self.fields[key]).state == NSControlStateValueOn; }
 - (void)edited:(id)sender { (void)sender; self.dirty = YES; self.lastInteraction = NSDate.date; }
-- (void)controlTextDidChange:(NSNotification *)notification { [self edited:notification.object]; }
+- (void)controlTextDidChange:(NSNotification *)notification { [self edited:notification.object]; if (notification.object == self.fields[@"maxFps"]) [self updateEnabled]; }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
     (void)notification;
@@ -211,9 +212,22 @@ typedef void (^DXReply)(id data, NSString *error);
     [self loadSettings:^{
         [weak buildShell];
         if (B(weak.settings[@"general"][@"startMinimized"])) [weak.window miniaturize:nil];
+        else [weak showNotice];
         [weak poll];
     }];
     self.timer = [NSTimer scheduledTimerWithTimeInterval:2 target:self selector:@selector(poll) userInfo:nil repeats:YES];
+}
+- (void)showNotice {
+    if (!B(self.settings[@"showNotice"])) return;
+    NSAlert *alert = [[NSAlert alloc] init];
+    alert.messageText = [NSString stringWithFormat:L(@"What's new in DX Manager for Mac %@", @"DX Manager Mac용 %@의 변경 사항"), S(self.settings[@"version"])];
+    alert.informativeText = L(@"• Prepare via USB now connects through Wireless debugging on Android 11 or later, and the app finds the new port by itself when it changes. If turning off USB debugging stops wireless, turn Wireless debugging off and on again on the phone.\n\n• DeX can start with the phone preview hidden, with an option to keep Bluetooth audio (experimental).\n\n• 120 FPS or more asks before every start and keeps the phone screen on.\n\n• scrcpy 5.0.1 and DX Companion 3.0.0 are included. Companion is installed only when you choose it.", @"• “USB에서 무선 준비”가 Android 11 이상의 무선 디버깅으로 연결하고, 포트가 바뀌면 앱이 새 포트를 찾아 다시 연결합니다. USB 디버깅을 끈 뒤 무선이 끊기면 휴대폰에서 무선 디버깅을 껐다 켜세요.\n\n• 휴대폰 미리보기를 숨기고 DeX를 시작할 수 있고, 이때 Bluetooth 소리를 유지하는 옵션이 있습니다. (실험 기능)\n\n• 120 FPS 이상은 시작할 때마다 확인하고 휴대폰 화면을 켜 둡니다.\n\n• scrcpy 5.0.1과 DX Companion 3.0.0이 들어 있습니다. Companion은 직접 선택할 때만 설치합니다.");
+    [alert addButtonWithTitle:L(@"Got it", @"확인")];
+    // The notice is informational, so it must not block Command+Q.
+    alert.window.preventsApplicationTerminationWhenModal = NO;
+    [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
+        (void)result; if (!self.closing) [self.bridge send:@"notice-seen" fields:@{} reply:nil];
+    }];
 }
 - (void)buildMenu {
     NSMenu *menu = [[NSMenu alloc] init]; NSMenuItem *appItem = [[NSMenuItem alloc] init]; [menu addItem:appItem];
@@ -243,7 +257,7 @@ typedef void (^DXReply)(id data, NSString *error);
     [self label:L(@"SETTINGS", @"설정") frame:NSMakeRect(16, 300, 156, 20) font:11 parent:sidebar];
     NSArray *pages = @[L(@"General", @"기본"), L(@"Connection", @"연결"), L(@"Paths / Transfers", @"경로 / 파일 전송"), L(@"Keyboard", @"키 입력"), L(@"Diagnostics", @"진단 / Companion"), L(@"About", @"정보")];
     for (NSInteger i = 0; i < (NSInteger)pages.count; i++) { NSButton *b = [self button:pages[i] action:@selector(navigate:) frame:NSMakeRect(8, 332 + i * 39, 174, 34) parent:sidebar]; b.tag = i + 10; [b setButtonType:NSButtonTypePushOnPushOff]; [self.navigationButtons addObject:b]; }
-    NSTextField *edition = [self label:@"macOS · 2.2.0" frame:NSMakeRect(18, sidebar.bounds.size.height - 40, 164, 22) font:11 parent:sidebar]; edition.autoresizingMask = NSViewMinYMargin;
+    NSTextField *edition = [self label:[@"macOS · " stringByAppendingString:S(self.settings[@"version"])] frame:NSMakeRect(18, sidebar.bounds.size.height - 40, 164, 22) font:11 parent:sidebar]; edition.autoresizingMask = NSViewMinYMargin;
     NSTextField *title = [self label:@"DX Manager" frame:NSMakeRect(224, 18, 370, 38) font:29 parent:self.root]; title.font = [NSFont boldSystemFontOfSize:29];
     self.deviceBox = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(588, 23, 332, 30) pullsDown:NO];
     self.deviceBox.target = self; self.deviceBox.action = @selector(selectDevice:); self.deviceBox.accessibilityLabel = L(@"Selected device", @"선택 기기"); [self.root addSubview:self.deviceBox]; [self rebuildDevices];
@@ -317,7 +331,7 @@ typedef void (^DXReply)(id data, NSString *error);
         BOOL connected = B(device[@"connected"]); NSArray *running = device[@"running"];
         BOOL active = (NSInteger)running.count > self.mode && B(running[self.mode]);
         self.status.stringValue = active ? L(@"Running", @"실행 중") : connected ? L(@"Phone connected", @"휴대폰 연결됨") : L(@"Waiting for a device", @"휴대폰 연결 대기");
-        self.detail.stringValue = connected ? [NSString stringWithFormat:L(@"%@ · %@\nSelect options below, then start.", @"%@ · %@\n아래 설정을 확인하고 시작하세요."), S(device[@"name"]), S(device[@"transport"])] : L(@"Select a connected device above. Enable USB debugging and approve the phone's RSA prompt.", @"위에서 연결된 기기를 선택하세요. USB 디버깅을 켜고 휴대폰의 연결 승인창을 확인하세요.");
+        self.detail.stringValue = connected ? [NSString stringWithFormat:L(@"%@ · %@\nSelect options below, then start.", @"%@ · %@\n아래 설정을 확인하고 시작하세요."), S(device[@"name"]), S(device[@"transport"])] : L(@"Select a connected device above. Enable USB debugging and approve the phone's RSA prompt.\nIf wireless stopped, turn Wireless debugging off and on again on the phone.", @"위에서 연결된 기기를 선택하세요. USB 디버깅을 켜고 휴대폰의 연결 승인창을 확인하세요.\n무선이 끊겼다면 휴대폰에서 무선 디버깅을 껐다 켜세요. 자동으로 다시 연결합니다.");
         [self updateEnabled];
         // Auto-start applies only to the explicitly selected physical device, once
         // per GUI lifetime; manual Stop does not trigger an immediate restart.
@@ -326,7 +340,7 @@ typedef void (^DXReply)(id data, NSString *error);
             NSString *target = self.identity; [self.autoStarted addObject:target];
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, [general[@"startDelay"] longLongValue] * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
                 if (!self.busy && !self.closing && [target isEqual:self.identity] && B(self.currentDevice[@"connected"]))
-                    [self request:@"start" fields:@{@"mode": @0} done:nil];
+                    [self startMode:0 device:target confirmedFps:0 done:nil];
             });
         }
         if (active && B(general[@"autoHide"]) && !self.dirty && !self.window.attachedSheet &&
@@ -346,9 +360,14 @@ typedef void (^DXReply)(id data, NSString *error);
         // Samsung negotiates the hidden display; the option changes only while stopped.
         BOOL hidden = [self checkValue:@"hidePhonePreview"];
         for (NSString *key in @[@"width", @"height", @"dpi", @"turnScreenOff"]) ((NSControl *)self.fields[key]).enabled = usable && !hidden;
+        self.resolutionBox.enabled = usable && !hidden;
         ((NSControl *)self.fields[@"hidePhonePreview"]).enabled = usable && !active;
+        ((NSControl *)self.fields[@"keepBluetoothAudioOnDexStart"]).enabled = usable && hidden;
     }
+    // At 120 FPS or more the saved screen-off choice is kept but not applied.
+    if (self.page == 0 && [self textValue:@"maxFps"].integerValue >= 120) ((NSControl *)self.fields[@"turnScreenOff"]).enabled = NO;
 }
+- (NSArray<NSDictionary *> *)appChoices { return self.apps.count ? self.apps : (self.settings[@"recentApps"] ?: @[]); }
 - (void)hidePreviewChanged:(id)sender { [self edited:sender]; [self updateEnabled]; }
 - (void)renderPage {
     for (NSView *view in self.pane.subviews.copy) [view removeFromSuperview];
@@ -369,13 +388,19 @@ typedef void (^DXReply)(id data, NSString *error);
 - (void)renderRun {
     DXFlippedView *display = [self card:self.mode == 0 ? L(@"DeX display settings", @"DeX 화면 설정") : [NSString stringWithFormat:L(@"Single window %ld display settings", @"단일창 %ld 화면 설정"), (long)self.mode] y:0 height:190];
     NSPopUpButton *resolution = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(20, 48, 308, 29) pullsDown:NO];
-    [resolution addItemsWithTitles:@[L(@"Resolution preset…", @"해상도 프리셋…"), @"1280 × 720", @"1600 × 900", @"1920 × 1080", @"2560 × 1440", @"3840 × 2160", @"1080 × 1920"]]; resolution.target = self; resolution.action = @selector(resolution:); [display addSubview:resolution]; [self.actions addObject:resolution];
+    [resolution addItemsWithTitles:@[L(@"Resolution preset…", @"해상도 프리셋…"), @"1280 × 720", @"1600 × 900", @"1920 × 1080", @"2560 × 1440", @"3840 × 2160", @"1080 × 1920"]]; resolution.target = self; resolution.action = @selector(resolution:); [display addSubview:resolution]; [self.actions addObject:resolution]; self.resolutionBox = resolution;
+    NSArray *recent = self.settings[@"recentResolutions"];
+    if (recent.count) {
+        [resolution.menu addItem:NSMenuItem.separatorItem];
+        for (NSDictionary *size in recent) [resolution addItemWithTitle:[NSString stringWithFormat:@"%@ × %@", size[@"width"], size[@"height"]]];
+    }
     [self text:@"width" title:L(@"Width", @"너비") x:20 y:83 width:145 parent:display];
     [self text:@"height" title:L(@"Height", @"높이") x:180 y:83 width:148 parent:display];
     [self text:@"dpi" title:@"DPI" x:360 y:28 width:306 parent:display];
     [self text:@"bitRate" title:L(@"Video bitrate (e.g. 8M)", @"비트레이트 (예: 8M)") x:360 y:95 width:145 parent:display];
     [self text:@"maxFps" title:L(@"Maximum FPS", @"최대 FPS") x:520 y:95 width:146 parent:display];
-    DXFlippedView *options = [self card:L(@"Run options", @"실행 옵션") y:206 height:318];
+    CGFloat extra = self.mode == 0 ? 35 : 0; // DeX has one more row of options.
+    DXFlippedView *options = [self card:L(@"Run options", @"실행 옵션") y:206 height:318 + extra];
     [self check:@"turnScreenOff" title:L(@"Turn phone screen off (-S)", @"폰 화면 끄기 (-S)") x:20 y:47 parent:options];
     [self check:@"useHidKeyboard" title:L(@"HID keyboard (-K)", @"HID 키보드 (-K)") x:20 y:82 parent:options];
     [self check:@"useHidMouse" title:L(@"HID mouse (-M)", @"HID 마우스 (-M)") x:20 y:117 parent:options];
@@ -386,17 +411,20 @@ typedef void (^DXReply)(id data, NSString *error);
         NSButton *hide = [self check:@"hidePhonePreview" title:L(@"Hide phone preview (experimental)", @"휴대폰 미리보기 숨김 (실험)") x:360 y:117 parent:options];
         hide.action = @selector(hidePreviewChanged:);
         hide.toolTip = L(@"Samsung wireless DeX over the phone's own loopback. The phone stays usable without the DeX preview. Resolution, DPI and phone screen-off are negotiated by Samsung and ignored. Change only while DeX is stopped.", @"휴대폰 내부 루프백으로 삼성 무선 DeX를 연결합니다. 휴대폰에는 DeX 미리보기가 표시되지 않습니다. 해상도·DPI·화면 끄기는 삼성이 협상하므로 적용하지 않습니다. DeX가 중지된 상태에서만 바꿀 수 있습니다.");
+        NSButton *bluetooth = [self check:@"keepBluetoothAudioOnDexStart" title:L(@"Keep Bluetooth audio when hidden DeX starts", @"숨김 DeX 시작 시 Bluetooth 소리 유지") x:360 y:152 parent:options];
+        bluetooth.toolTip = L(@"Applies to the next hidden-preview start. If Bluetooth audio was selected on the phone, it is selected again after DeX connects.", @"다음 숨김 DeX 시작부터 적용합니다. 휴대폰에서 Bluetooth 소리를 쓰고 있었다면 DeX 연결 뒤 다시 선택합니다.");
     }
-    [self label:L(@"Start app", @"시작 앱") frame:NSMakeRect(20, 158, 470, 20) font:12 parent:options];
-    NSComboBox *apps = [[NSComboBox alloc] initWithFrame:NSMakeRect(20, 181, 463, 28)]; apps.delegate = (id)self;
+    [self label:L(@"Start app", @"시작 앱") frame:NSMakeRect(20, 158 + extra, 470, 20) font:12 parent:options];
+    NSComboBox *apps = [[NSComboBox alloc] initWithFrame:NSMakeRect(20, 181 + extra, 463, 28)]; apps.delegate = (id)self;
     apps.target = self; apps.action = @selector(appChanged:); apps.accessibilityLabel = L(@"Start app package", @"시작 앱 패키지");
-    for (NSDictionary *app in self.apps) [apps addItemWithObjectValue:[NSString stringWithFormat:@"%@ (%@)", S(app[@"name"]), S(app[@"packageName"])]];
+    for (NSDictionary *app in self.appChoices) [apps addItemWithObjectValue:[NSString stringWithFormat:@"%@ (%@)", S(app[@"name"]), S(app[@"packageName"])]];
     [options addSubview:apps]; self.fields[@"startAppPackage"] = apps;
-    [self button:L(@"Load apps", @"앱 목록 불러오기") action:@selector(loadApps:) frame:NSMakeRect(493, 180, 176, 30) parent:options];
-    [self text:@"additionalArguments" title:L(@"Advanced options (additional scrcpy arguments)", @"고급 옵션 (추가 scrcpy 인자)") x:20 y:226 width:646 parent:options];
+    [self button:L(@"Load apps", @"앱 목록 불러오기") action:@selector(loadApps:) frame:NSMakeRect(493, 180 + extra, 176, 30) parent:options];
+    [self text:@"additionalArguments" title:L(@"Advanced options (additional scrcpy arguments)", @"고급 옵션 (추가 scrcpy 인자)") x:20 y:226 + extra width:646 parent:options];
     NSDictionary *run = self.settings[@"run"];
     for (NSString *key in @[@"width", @"height", @"dpi", @"bitRate", @"maxFps", @"additionalArguments", @"startAppPackage"]) [self setText:key value:run[key]];
-    for (NSString *key in @[@"turnScreenOff", @"stayAwake", @"useHidKeyboard", @"useHidMouse", @"forceStopStartApp", @"flexDisplay", @"hidePhonePreview"]) if (self.fields[key]) [self setCheck:key value:run[key]];
+    for (NSString *key in @[@"turnScreenOff", @"stayAwake", @"useHidKeyboard", @"useHidMouse", @"forceStopStartApp", @"flexDisplay", @"hidePhonePreview", @"keepBluetoothAudioOnDexStart"]) if (self.fields[key]) [self setCheck:key value:run[key]];
+    if (self.mode == 0) self.pane.frame = NSMakeRect(0, 0, 690, 540 + extra);
     if (self.mode > 0) {
         self.pane.frame = NSMakeRect(0, 0, 690, 576);
         NSArray *titles = @[L(@"Save app profile", @"앱 설정 저장"), L(@"Load profile", @"앱 설정 불러오기"), L(@"Delete profile", @"앱 설정 삭제")];
@@ -440,7 +468,7 @@ typedef void (^DXReply)(id data, NSString *error);
     [self check:@"reconnect" title:L(@"Automatically reconnect", @"자동 재연결") x:20 y:120 parent:card]; [self setCheck:@"reconnect" value:wireless[@"autoReconnect"] ?: @YES];
     NSArray *titles = @[L(@"Prepare via USB", @"USB에서 무선 준비"), L(@"Connect", @"연결"), L(@"Disconnect selected", @"선택 기기 연결 해제")];
     for (NSInteger i = 0; i < 3; i++) { NSButton *b = [self button:titles[i] action:@selector(wireless:) frame:NSMakeRect(20 + i * 218, 165, 207, 34) parent:card]; b.tag = i; }
-    [self label:L(@"For Android wireless debugging, enter the pairing port and code below. The pairing port and connection port can differ.", @"Android 무선 디버깅에서는 아래에 페어링 포트와 코드를 입력하세요. 연결 포트와 페어링 포트는 다를 수 있습니다.") frame:NSMakeRect(20, 224, 645, 60) font:13 parent:card];
+    [self label:L(@"Prepare via USB uses Wireless debugging on Android 11 or later. If wireless stops after you turn off USB debugging, turn Wireless debugging off and on again on the phone; it reconnects by itself. If Wireless debugging is unavailable, port 5555 is used. Pairing with a code below also works without USB.", @"“USB에서 무선 준비”는 Android 11 이상에서 무선 디버깅으로 연결합니다. USB 디버깅을 끈 뒤 끊기면 휴대폰에서 무선 디버깅을 껐다 켜세요. 자동으로 다시 연결합니다. 무선 디버깅을 쓸 수 없으면 5555 포트로 연결합니다. 아래에서 코드로 페어링하면 USB 없이도 연결할 수 있습니다.") frame:NSMakeRect(20, 224, 645, 60) font:13 parent:card];
     DXFlippedView *pair = [self card:L(@"Pair device", @"기기 페어링") y:359 height:180];
     [self text:@"pairPort" title:L(@"Pairing port", @"페어링 포트") x:20 y:47 width:200 parent:pair];
     [self text:@"code" title:L(@"Pairing code", @"페어링 코드") x:244 y:47 width:200 parent:pair];
@@ -520,14 +548,14 @@ typedef void (^DXReply)(id data, NSString *error);
     [self button:L(@"Run environment checks", @"환경 점검 실행") action:@selector(diagnostics:) frame:NSMakeRect(20, 53, 310, 36) parent:card];
     NSButton *log = [self button:L(@"View session log", @"현재 세션 로그 보기") action:@selector(diagnostics:) frame:NSMakeRect(359, 53, 308, 36) parent:card]; log.tag = 1;
     DXFlippedView *companion = [self card:@"DX Companion" y:150 height:226];
-    [self label:L(@"Actions apply only to the selected device. Installation requires a verified bundled APK. The GUI does not add an APK to the release.", @"선택 기기에만 적용합니다. 설치에는 검증된 번들 APK가 필요합니다. GUI가 배포본에 APK를 추가하지는 않습니다.") frame:NSMakeRect(20, 48, 644, 60) font:13 parent:companion];
+    [self label:L(@"Applies only to the selected device. Nothing is installed automatically. Install / update checks the bundled APK's hash and signature first. An older official Companion keeps working.", @"선택 기기에만 적용하며 자동으로 설치하지 않습니다. 설치 / 업데이트를 누르면 포함된 APK의 해시와 서명을 먼저 확인합니다. 이전 공식 Companion도 계속 사용할 수 있습니다.") frame:NSMakeRect(20, 48, 644, 60) font:13 parent:companion];
     NSArray *titles = @[L(@"Check status", @"상태 확인"), L(@"Install / update", @"설치 / 업데이트"), L(@"Grant permission", @"권한 부여"), L(@"Uninstall", @"삭제")];
     for (NSInteger i = 0; i < 4; i++) { NSButton *b = [self button:titles[i] action:@selector(companion:) frame:NSMakeRect(20 + (i % 2) * 340, 126 + (i / 2) * 45, 306, 34) parent:companion]; b.tag = i; }
     [self label:L(@"The app waits for its sessions to stop and restore display / power settings when quitting. Keep the phone connected until the app closes.", @"앱 종료 시 실행한 세션을 중지하고 디스플레이·화면 전원 설정 복원을 기다립니다. 앱이 닫힐 때까지 휴대폰 연결을 유지하세요.") frame:NSMakeRect(20, 402, 644, 90) font:13 parent:self.pane];
 }
 - (void)renderAbout {
     DXFlippedView *card = [self card:L(@"DX Manager for macOS", @"Mac용 DX Manager") y:0 height:435];
-    [self label:L(@"Community macOS edition based on maze-mei/DX-Manager.\n\nThe native Mac window uses the same C# device and DeX services as the portable edition. Settings remain outside the signed app bundle.\n\nVersion 2.2.0 adds an experimental per-phone option to hide the phone's DeX preview. Focused-window key conversion, capture and a mini control bar use macOS permissions. Device and Intel hardware validation are tracked separately.\n\nOfficial releases are Developer ID signed and Apple notarized when the maintainer's signing credentials are configured; otherwise the build is ad-hoc signed.", @"maze-mei/DX-Manager 기반의 커뮤니티 Mac 버전입니다.\n\nMac 창은 기존 포터블 버전의 C# 기기·DeX 서비스를 사용합니다. 설정은 서명된 앱 밖에 보관합니다.\n\n2.2.0은 휴대폰별 실험 기능 '휴대폰 미리보기 숨김'을 추가했습니다. 키 변환·캡처·미니 컨트롤바는 macOS 권한을 사용합니다. 기기·Intel 실기 확인은 별도입니다.\n\n유지관리자의 서명 정보가 설정된 공식 릴리스는 Developer ID 서명과 Apple 공증을 거칩니다. 그렇지 않은 빌드는 ad-hoc 서명입니다.") frame:NSMakeRect(20, 50, 645, 320) font:14 parent:card];
+    [self label:L(@"Community macOS edition based on maze-mei/DX-Manager.\n\nThe native Mac window uses the same C# device and DeX services as the portable edition. Settings remain outside the signed app bundle.\n\nVersion 2.3.0 connects through Android's Wireless debugging and reconnects when its port changes. Hidden phone preview, Bluetooth audio keeping and 120 FPS are experimental. Focused-window key conversion, capture and a mini control bar use macOS permissions. Device and Intel hardware validation are tracked separately.\n\nOfficial releases are Developer ID signed and Apple notarized when the maintainer's signing credentials are configured; otherwise the build is ad-hoc signed.", @"maze-mei/DX-Manager 기반의 커뮤니티 Mac 버전입니다.\n\nMac 창은 기존 포터블 버전의 C# 기기·DeX 서비스를 사용합니다. 설정은 서명된 앱 밖에 보관합니다.\n\n2.3.0은 Android 무선 디버깅으로 연결하고 포트가 바뀌면 다시 연결합니다. 휴대폰 미리보기 숨김·Bluetooth 소리 유지·120 FPS는 실험 기능입니다. 키 변환·캡처·미니 컨트롤바는 macOS 권한을 사용합니다. 기기·Intel 실기 확인은 별도입니다.\n\n유지관리자의 서명 정보가 설정된 공식 릴리스는 Developer ID 서명과 Apple 공증을 거칩니다. 그렇지 않은 빌드는 ad-hoc 서명입니다.") frame:NSMakeRect(20, 50, 645, 320) font:14 parent:card];
     [self button:L(@"Project releases", @"프로젝트 릴리스") action:@selector(openProject:) frame:NSMakeRect(20, 382, 290, 32) parent:card];
 }
 - (void)resolution:(NSPopUpButton *)sender {
@@ -541,14 +569,15 @@ typedef void (^DXReply)(id data, NSString *error);
         if (![scan scanInteger:&number] || !scan.isAtEnd) { [self showError:L(@"Enter a whole number for resolution, DPI and FPS.", @"해상도·DPI·FPS에는 정수를 입력하세요.")]; return nil; }
         values[key] = @(number);
     }
-    for (NSString *key in @[@"turnScreenOff", @"stayAwake", @"useHidKeyboard", @"useHidMouse", @"forceStopStartApp", @"flexDisplay", @"hidePhonePreview"]) if (self.fields[key]) values[key] = @([self checkValue:key]);
+    for (NSString *key in @[@"turnScreenOff", @"stayAwake", @"useHidKeyboard", @"useHidMouse", @"forceStopStartApp", @"flexDisplay", @"hidePhonePreview", @"keepBluetoothAudioOnDexStart"]) if (self.fields[key]) values[key] = @([self checkValue:key]);
     for (NSString *key in @[@"bitRate", @"startAppPackage", @"additionalArguments"]) values[key] = [self textValue:key];
     values[@"startAppName"] = values[@"startAppPackage"];
     NSComboBox *box = (NSComboBox *)self.fields[@"startAppPackage"];
     NSInteger index = box.indexOfSelectedItem;
-    if (index >= 0 && index < (NSInteger)self.apps.count && [box.stringValue isEqual:[box itemObjectValueAtIndex:index]]) {
-        values[@"startAppPackage"] = self.apps[index][@"packageName"];
-        values[@"startAppName"] = self.apps[index][@"name"];
+    NSArray<NSDictionary *> *choices = self.appChoices;
+    if (index >= 0 && index < (NSInteger)choices.count && [box.stringValue isEqual:[box itemObjectValueAtIndex:index]]) {
+        values[@"startAppPackage"] = choices[index][@"packageName"];
+        values[@"startAppName"] = choices[index][@"name"];
     }
     return values;
 }
@@ -600,7 +629,27 @@ typedef void (^DXReply)(id data, NSString *error);
     void (^change)(void) = ^{ self.identity = target; self.apps = @[]; [self loadSettings:^{ [self poll]; }]; };
     if (self.dirty) [self saveThen:change]; else change();
 }
-- (void)start:(id)sender { (void)sender; [self saveThen:^{ [self request:@"start" fields:nil done:^(id data, NSString *error) { (void)data; (void)error; [self.autoStarted addObject:self.identity]; [self poll]; }]; }]; }
+- (void)start:(id)sender {
+    (void)sender;
+    [self saveThen:^{ [self startMode:self.mode device:self.identity confirmedFps:0 done:^{ [self.autoStarted addObject:self.identity]; [self poll]; }]; }];
+}
+// The host asks for confirmation when the saved frame rate is 120 or more.
+// The answer applies to this phone, mode and frame rate only, and is not saved.
+- (void)startMode:(NSInteger)mode device:(NSString *)device confirmedFps:(NSInteger)confirmedFps done:(void (^)(void))done {
+    [self request:@"start" fields:@{@"mode": @(mode), @"device": device, @"confirmedFps": @(confirmedFps)} done:^(id data, NSString *error) {
+        NSInteger fps = !error && [data isKindOfClass:NSDictionary.class] ? [data[@"confirmFps"] integerValue] : 0;
+        if (fps <= 0) { if (done) done(); return; }
+        if (self.window.miniaturized) [self.window deminiaturize:nil];
+        NSAlert *alert = [[NSAlert alloc] init];
+        alert.messageText = [NSString stringWithFormat:L(@"Start at %ld FPS? (experimental)", @"%ld FPS로 시작할까요? (실험 기능)"), (long)fps];
+        alert.informativeText = L(@"The phone screen stays on, and battery use and heat may increase. Actual frame rate depends on the phone, connection and display. This is asked for every start.", @"휴대폰 화면이 켜진 상태로 유지되고 배터리 사용량과 발열이 늘 수 있습니다. 실제 프레임은 휴대폰·연결·모니터에 따라 다릅니다. 시작할 때마다 확인합니다.");
+        [alert addButtonWithTitle:[NSString stringWithFormat:L(@"Start at %ld FPS", @"%ld FPS로 시작"), (long)fps]]; [alert addButtonWithTitle:L(@"Cancel", @"취소")];
+        [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
+            if (result == NSAlertFirstButtonReturn && !self.closing) [self startMode:mode device:device confirmedFps:fps done:done];
+            else if (done) done();
+        }];
+    }];
+}
 - (void)stop:(id)sender { (void)sender; [self request:@"stop" fields:nil done:^(id data, NSString *error) { (void)data; (void)error; [self poll]; }]; }
 - (void)loadApps:(id)sender {
     (void)sender;
@@ -620,7 +669,13 @@ typedef void (^DXReply)(id data, NSString *error);
     NSArray *commands = @[@"wireless-prepare", @"wireless-connect", @"wireless-disconnect", @"wireless-pair"];
     NSInteger port = [[self textValue:sender.tag == 3 ? @"pairPort" : @"port"] integerValue];
     if (sender.tag != 2 && (port < 1 || port > 65535)) { [self showError:L(@"Port must be between 1 and 65535.", @"포트 범위는 1~65535입니다.")]; return; }
-    [self request:commands[sender.tag] fields:@{@"host": [self textValue:@"host"], @"port": @(port), @"code": [self textValue:@"code"], @"reconnect": @([self checkValue:@"reconnect"])} done:^(id data, NSString *error) { (void)data; if (!error) { self.dirty = NO; [self setText:@"code" value:@""]; [self poll]; } }];
+    [self request:commands[sender.tag] fields:@{@"host": [self textValue:@"host"], @"port": @(port), @"code": [self textValue:@"code"], @"reconnect": @([self checkValue:@"reconnect"])} done:^(id data, NSString *error) {
+        if (error) return;
+        // The phone may answer on another port, so show the saved endpoint.
+        NSString *result = S(data[@"message"]); self.dirty = NO; [self setText:@"code" value:@""];
+        [self loadSettings:^{ self.message.stringValue = result; [self poll]; }];
+    }];
+    if (sender.tag == 0) self.message.stringValue = L(@"Preparing wireless. If the phone asks to allow wireless debugging on this network, tap Allow.", @"무선 연결을 준비하고 있습니다. 휴대폰에 이 네트워크의 무선 디버깅 허용 창이 뜨면 허용을 누르세요.");
 }
 - (void)sendFile:(id)sender {
     (void)sender;

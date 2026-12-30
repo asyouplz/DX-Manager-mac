@@ -13,7 +13,7 @@ namespace DexManager.Services
     public sealed class LoopbackDexService
     {
         // Updated only together with the checked-in, reproducibly built helper.
-        internal const string HelperSha256 = "65d12bd344ff4e3808d9e0f113a4a003cf83893769368043365af4e1f80979e3";
+        internal const string HelperSha256 = "9f8e3dd3ac41fa649381701d65696d896f940425f642de6c6cf657ce81a82d43";
         private readonly AdbService _adb;
         private readonly LogService _log;
         private readonly object _sync = new object();
@@ -28,7 +28,7 @@ namespace DexManager.Services
 
         public VirtualDisplayLease Start(string serial, int creationWaitMs,
             Func<bool> cancellationRequested, string expectedDeviceIdentity,
-            bool keepPhoneActive = false)
+            bool keepPhoneActive = false, bool keepBluetoothAudio = false)
         {
             ThrowIfCancelled(cancellationRequested);
             var helper = FindHelper(AppDomain.CurrentDomain.BaseDirectory);
@@ -56,20 +56,21 @@ namespace DexManager.Services
                 VerifyDeviceIdentity(serial, expectedDeviceIdentity);
                 ThrowIfCancelled(cancellationRequested);
                 session.Process = _adb.StartShellSession(serial,
-                    LoopbackDexProtocol.BuildShellCommand(token, keepPhoneActive),
+                    LoopbackDexProtocol.BuildShellCommand(token, keepPhoneActive, keepBluetoothAudio),
                     delegate(object sender, DataReceivedEventArgs e)
                     {
                         int id;
-                        if (LoopbackDexProtocol.TryParseReady(e.Data, out id))
+                        string reason;
+                        // A null line means the helper's output has ended.
+                        if (e.Data == null) session.OutputEnded.Set();
+                        else if (LoopbackDexProtocol.TryParseReady(e.Data, out id))
                             Interlocked.CompareExchange(ref session.DisplayId, id, 0);
-                        else if (e.Data != null && e.Data.StartsWith(
+                        else if (LoopbackDexProtocol.TryParseInfo(e.Data, out reason))
+                            _log.Info("Loopback helper: " + reason);
+                        else if (e.Data.StartsWith(
                             "DXM_LOOPBACK_WARN ", StringComparison.Ordinal))
-                        {
-                            if (Interlocked.Exchange(ref session.WarningReported, 1) == 0)
-                                _log.Warning("Loopback DeX could not keep the phone active. " +
-                                    "The phone's screen timeout may still lock the phone and DeX.");
-                        }
-                        else if (e.Data != null && e.Data.StartsWith(
+                            _log.Warning(LoopbackDexProtocol.DescribeWarning(e.Data));
+                        else if (e.Data.StartsWith(
                             "DXM_LOOPBACK_ERROR ", StringComparison.Ordinal))
                         {
                             Interlocked.CompareExchange(ref session.Error,
@@ -167,6 +168,10 @@ namespace DexManager.Services
                         process.WaitForExit(1000);
                     }
                     closed = process.HasExited;
+                    // A timed WaitForExit does not wait for redirected output.
+                    // Read the last lines (such as cleanup_unconfirmed) before
+                    // Dispose drops them, but never hold shutdown for long.
+                    if (closed) session.OutputEnded.Wait(1000);
                 }
                 catch (Exception ex)
                 {
@@ -252,11 +257,11 @@ namespace DexManager.Services
             internal readonly string Token;
             internal Process Process;
             internal Timer Heartbeat;
+            internal readonly ManualResetEventSlim OutputEnded = new ManualResetEventSlim();
             internal int DisplayId;
             internal string Error;
             internal int Stopping;
             internal int CleanupUnconfirmed;
-            internal int WarningReported;
             private int _heartbeatInFlight;
 
             internal Session(string serial, string token)

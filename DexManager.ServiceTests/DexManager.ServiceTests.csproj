@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Wireless and hidden-DeX checks against simulated phones. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>DexManager.ServiceTests</RootNamespace>
+    <AssemblyName>DexManager.ServiceTests</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DexManager.Core\DexManager.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\tools\loopback\dxm-loopback.jar" Link="tools\loopback\dxm-loopback.jar" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

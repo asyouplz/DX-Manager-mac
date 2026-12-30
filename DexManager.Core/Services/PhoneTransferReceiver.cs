@@ -29,6 +29,15 @@ namespace DexManager.Services
                 "LPT6", "LPT7", "LPT8", "LPT9"
             };
 
+        // One receiver exists per phone, but every phone saves into the same
+        // configured folder. Chosen names are therefore reserved process-wide and
+        // owned by the batch that chose them, which releases only its own entries.
+        // Keys are NFC-normalized and case-insensitive so that names macOS or
+        // Windows would treat as the same file are never handed out twice.
+        private static readonly object ReservationSync = new object();
+        private static readonly Dictionary<string, object> ActiveReservations =
+            new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+
         private readonly object _sync = new object();
         private readonly AdbService _adbService;
         private readonly SettingsService _settingsService;
@@ -45,7 +54,6 @@ namespace DexManager.Services
         private TcpListener _listener;
         private Task _acceptTask;
         private string _serial;
-        private string _deviceDisplayName;
         private string _token;
         private long _sequence;
         private int _activeTransfers;
@@ -117,16 +125,13 @@ namespace DexManager.Services
                 () => _companionVerifier.Inspect(serial))
                 .ConfigureAwait(false);
             if (_shutdown.IsCancellationRequested) return;
-            if ((verification.State != DisplayCleanupPermissionState.Ready &&
-                 verification.State != DisplayCleanupPermissionState.Granted) ||
-                verification.VersionCode < 3 ||
-                !string.Equals(
-                    verification.Serial,
-                    serial,
-                    StringComparison.OrdinalIgnoreCase))
+            if (!CanConfigureTransfer(verification, serial))
             {
                 _logService.Info(
-                    "Phone-to-PC transfer is unavailable because the verified DX Companion is not installed on the selected device.");
+                    "Phone-to-PC transfer setup was skipped for device " + serial +
+                    " (verification=" + verification.State +
+                    ", versionCode=" + verification.VersionCode +
+                    ", required=" + DisplayCleanupPermissionService.MinimumTransferVersionCode + ").");
                 return;
             }
 
@@ -181,10 +186,6 @@ namespace DexManager.Services
                 lock (_sync)
                 {
                     _serial = serial;
-                    _deviceDisplayName = string.IsNullOrWhiteSpace(
-                        deviceDisplayName)
-                        ? serial.Trim()
-                        : deviceDisplayName.Trim();
                     _token = token;
                 }
                 _runtimeSessions.SetCompanionAttached(serial, true);
@@ -199,6 +200,17 @@ namespace DexManager.Services
             _logService.Info(
                 "Phone-to-PC transfer receiver is ready for device " +
                 serial + ".");
+        }
+
+        internal static bool CanConfigureTransfer(
+            DisplayCleanupPermissionStatus verification, string serial)
+        {
+            return verification != null &&
+                (verification.State == DisplayCleanupPermissionState.Ready ||
+                 verification.State == DisplayCleanupPermissionState.Granted) &&
+                verification.VersionCode >= DisplayCleanupPermissionService.MinimumTransferVersionCode &&
+                !string.IsNullOrWhiteSpace(serial) &&
+                string.Equals(verification.Serial, serial, StringComparison.OrdinalIgnoreCase);
         }
 
         public async Task DetachAsync(string serial)
@@ -355,6 +367,7 @@ namespace DexManager.Services
                 ref _activeTransfers);
             UpdateActiveTransferCount(activeTransfers);
             var batchId = Guid.Empty;
+            var destination = string.Empty;
             try
             {
                 client.NoDelay = true;
@@ -407,7 +420,7 @@ namespace DexManager.Services
                             "Invalid transfer item count.");
                     }
 
-                    var destination = ResolveDestinationFolder();
+                    destination = ResolveDestinationFolder();
                     Directory.CreateDirectory(destination);
                     PhoneTransferProtocol.WriteResponse(
                         stream,
@@ -437,7 +450,9 @@ namespace DexManager.Services
                     0,
                     0,
                     0,
-                    ResolveDestinationFolderSafe(),
+                    string.IsNullOrEmpty(destination)
+                        ? ResolveDestinationFolderSafe()
+                        : destination,
                     ex.Message);
             }
             finally
@@ -456,9 +471,35 @@ namespace DexManager.Services
             long totalBytes,
             string destination)
         {
-            var rootNames = new Dictionary<int, string>();
             var reservedRootPaths = new HashSet<string>(
                 StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                ReceiveItems(
+                    stream,
+                    batchId,
+                    itemCount,
+                    totalBytes,
+                    destination,
+                    reservedRootPaths);
+            }
+            finally
+            {
+                ReleaseRootReservations(reservedRootPaths);
+            }
+        }
+
+        private void ReceiveItems(
+            Stream stream,
+            Guid batchId,
+            int itemCount,
+            long totalBytes,
+            string destination,
+            ISet<string> reservedRootPaths)
+        {
+            var rootNames = new Dictionary<int, string>();
+            var resolvedPaths = new Dictionary<string, string>(
+                StringComparer.Ordinal);
             var completedItems = 0;
             long receivedBytes = 0;
             var lastByteProgressUtc = DateTime.MinValue;
@@ -489,7 +530,8 @@ namespace DexManager.Services
                     rootId,
                     relativePath,
                     rootNames,
-                    reservedRootPaths);
+                    reservedRootPaths,
+                    resolvedPaths);
 
                 Publish(
                     batchId,
@@ -510,8 +552,9 @@ namespace DexManager.Services
                 {
                     Directory.CreateDirectory(
                         Path.GetDirectoryName(safePath));
-                    var partial = safePath + ".dxpartial-" +
-                        Guid.NewGuid().ToString("N");
+                    var partial = CreatePartialPath(
+                        safePath,
+                        Guid.NewGuid());
                     try
                     {
                         using (var output = new FileStream(
@@ -612,7 +655,6 @@ namespace DexManager.Services
             {
                 serial = _serial;
                 _serial = null;
-                _deviceDisplayName = null;
                 _token = null;
                 foreach (var client in _clients)
                 {
@@ -684,21 +726,11 @@ namespace DexManager.Services
             if (string.IsNullOrWhiteSpace(configured))
                 throw new InvalidOperationException(
                     "Phone-to-PC destination folder is empty.");
-            var baseFolder = Path.GetFullPath(
+            // Files are saved directly into the folder the user chose; the phone
+            // name is no longer appended as a subfolder.
+            return Path.GetFullPath(
                 _settingsService.ResolvePath(
                     Environment.ExpandEnvironmentVariables(configured)));
-            string deviceName;
-            lock (_sync)
-            {
-                deviceName = _deviceDisplayName;
-                if (string.IsNullOrWhiteSpace(deviceName))
-                    deviceName = _serial;
-            }
-            return Path.Combine(
-                baseFolder,
-                SanitizeFileName(string.IsNullOrWhiteSpace(deviceName)
-                    ? "Phone"
-                    : deviceName));
         }
 
         private string ResolveDestinationFolderSafe()
@@ -712,12 +744,13 @@ namespace DexManager.Services
             int rootId,
             string relativePath,
             IDictionary<int, string> rootNames,
-            ISet<string> reservedRootPaths)
+            ISet<string> reservedPaths,
+            IDictionary<string, string> resolvedPaths)
         {
             if (string.IsNullOrWhiteSpace(relativePath))
                 throw new InvalidDataException("Empty relative path.");
             var rawParts = relativePath.Replace('\\', '/').Split('/');
-            var parts = new List<string>();
+            var originalParts = new List<string>();
             foreach (var rawPart in rawParts)
             {
                 if (string.IsNullOrWhiteSpace(rawPart) ||
@@ -728,24 +761,44 @@ namespace DexManager.Services
                 if (rawPart == "..")
                     throw new InvalidDataException(
                         "Parent path segments are not allowed.");
-                parts.Add(SanitizeFileName(rawPart));
+                originalParts.Add(rawPart);
             }
-            if (parts.Count == 0)
+            if (originalParts.Count == 0)
                 throw new InvalidDataException("Empty normalized path.");
+
+            var parts = new List<string>(originalParts.Count);
+            foreach (var originalPart in originalParts)
+                parts.Add(SanitizeFileName(originalPart));
 
             string rootName;
             if (!rootNames.TryGetValue(rootId, out rootName))
             {
-                rootName = FindAvailableRootName(
+                rootName = Path.GetFileName(ReserveRootPath(
                     destination,
                     parts[0],
-                    reservedRootPaths);
+                    reservedPaths));
                 rootNames[rootId] = rootName;
             }
-            parts[0] = rootName;
 
-            var path = destination;
-            foreach (var part in parts) path = Path.Combine(path, part);
+            var path = Path.Combine(destination, rootName);
+            var logicalPath = originalParts[0];
+            resolvedPaths[rootId + ":0:" + logicalPath] = path;
+            for (var index = 1; index < parts.Count; index++)
+            {
+                logicalPath += "/" + originalParts[index];
+                var logicalKey = rootId + ":" + index + ":" + logicalPath;
+                string resolvedPath;
+                if (!resolvedPaths.TryGetValue(logicalKey, out resolvedPath))
+                {
+                    resolvedPath = FindAvailablePath(
+                        path,
+                        parts[index],
+                        reservedPaths);
+                    resolvedPaths[logicalKey] = resolvedPath;
+                }
+                path = resolvedPath;
+            }
+
             var fullDestination = Path.GetFullPath(destination)
                 .TrimEnd(Path.DirectorySeparatorChar) +
                 Path.DirectorySeparatorChar;
@@ -760,10 +813,20 @@ namespace DexManager.Services
             return fullPath;
         }
 
-        private static string FindAvailableRootName(
-            string destination,
+        private static string FindAvailablePath(
+            string parent,
             string requested,
             ISet<string> reserved)
+        {
+            // Nested names use the same owned, process-wide reservation as top-level
+            // names, so overlapping receive folders cannot hand out one path twice.
+            return ReserveRootPath(parent, requested, reserved);
+        }
+
+        private static string ReserveRootPath(
+            string destination,
+            string requested,
+            ISet<string> batchReservations)
         {
             var extension = Path.GetExtension(requested);
             var stem = string.IsNullOrEmpty(extension)
@@ -771,15 +834,58 @@ namespace DexManager.Services
                 : requested.Substring(0, requested.Length - extension.Length);
             var candidate = requested;
             var index = 1;
-            while (File.Exists(Path.Combine(destination, candidate)) ||
-                   Directory.Exists(Path.Combine(destination, candidate)) ||
-                   reserved.Contains(candidate))
+            lock (ReservationSync)
             {
-                candidate = stem + " (" + index + ")" + extension;
-                index++;
+                var fullPath = Path.GetFullPath(
+                    Path.Combine(destination, candidate));
+                while (File.Exists(fullPath) ||
+                       Directory.Exists(fullPath) ||
+                       ActiveReservations.ContainsKey(ReservationKey(fullPath)) ||
+                       batchReservations.Contains(fullPath))
+                {
+                    candidate = stem + " (" + index + ")" + extension;
+                    index++;
+                    fullPath = Path.GetFullPath(
+                        Path.Combine(destination, candidate));
+                }
+                ActiveReservations[ReservationKey(fullPath)] = batchReservations;
+                batchReservations.Add(fullPath);
+                return fullPath;
             }
-            reserved.Add(candidate);
-            return candidate;
+        }
+
+        private static void ReleaseRootReservations(ISet<string> batchReservations)
+        {
+            lock (ReservationSync)
+            {
+                var owned = new List<string>();
+                foreach (var entry in ActiveReservations)
+                {
+                    if (ReferenceEquals(entry.Value, batchReservations))
+                        owned.Add(entry.Key);
+                }
+                foreach (var key in owned) ActiveReservations.Remove(key);
+            }
+        }
+
+        private static string ReservationKey(string fullPath)
+        {
+            try { return fullPath.Normalize(NormalizationForm.FormC); }
+            catch (ArgumentException) { return fullPath; }
+        }
+
+        private static string CreatePartialPath(
+            string safePath,
+            Guid identifier)
+        {
+            var directory = Path.GetDirectoryName(safePath);
+            if (string.IsNullOrWhiteSpace(directory))
+                throw new ArgumentException(
+                    "The destination file has no parent folder.",
+                    "safePath");
+            return Path.Combine(
+                directory,
+                ".dxpartial-" + identifier.ToString("N"));
         }
 
         private static string SanitizeFileName(string value)

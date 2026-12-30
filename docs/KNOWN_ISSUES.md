@@ -10,6 +10,17 @@ ASUS 공유기는 게스트 네트워크의 인트라넷 접근 허용과 AP 격
 확인한다. 개발 중 5GHz 초기 연결 실패가 2.4GHz 연결 및 ADB 재시작 뒤
 해소됐다. 재현 시 ARP, 5555 포트와 공유기 격리를 먼저 확인한다.
 
+## macOS 2.3.0 wireless and USB debugging / 무선과 USB 디버깅
+
+- On the checked SM-S942N (Android 17), turning off USB debugging stops adbd, so
+  wireless drops even though Wireless debugging still shows as on. The Mac cannot
+  start it again. Turn Wireless debugging off and on; the app finds the new port.
+- 확인한 SM-S942N(Android 17)은 USB 디버깅을 끄면 adbd가 멈춰, 무선 디버깅이 켜짐으로
+  보여도 무선이 끊긴다. Mac에서 다시 켤 수 없으므로 휴대폰에서 무선 디버깅을 껐다
+  켜야 하며, 그 뒤에는 앱이 새 포트를 찾아 연결한다.
+- `getprop service.adb.tls.port` is empty on that phone, so the port is read from
+  `dumpsys adb`. Networks that block mDNS need the new port typed in by hand.
+
 ## 무선 준비 지속성
 
 휴대폰 재부팅이나 Android 정책으로 `adb tcpip`가 풀리면 USB로 무선 준비를
