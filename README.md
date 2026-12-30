@@ -24,24 +24,25 @@
   <a href="DexManager/licenses/THIRD_PARTY_NOTICES.md">Third-party notices</a>
 </p>
 
-## macOS 2.2.0 — native GUI community distribution
+## macOS 2.3.0 — native GUI community distribution
 
 This fork distributes macOS builds of [maze-mei/DX-Manager](https://github.com/maze-mei/DX-Manager),
 including the macOS port by [kimdongup](https://github.com/kimdongup), maintained
 separately by [asyouplz](https://github.com/asyouplz).
 
-**[macOS 2.2.0 release and download details](https://github.com/asyouplz/DX-Manager-mac/releases/tag/macos-v2.2.0)**
+**[macOS 2.3.0 release and download details](https://github.com/asyouplz/DX-Manager-mac/releases/tag/macos-v2.3.0)**
 
-| Mac | Download | Verify |
-| --- | --- | --- |
-| Apple Silicon (M-series) | [arm64 ZIP](https://github.com/asyouplz/DX-Manager-mac/releases/download/macos-v2.2.0/DX-Manager-v2.2.0-macos-arm64.zip) | [SHA-256](https://github.com/asyouplz/DX-Manager-mac/releases/download/macos-v2.2.0/DX-Manager-v2.2.0-macos-arm64.zip.sha256) |
-| Intel | [x64 ZIP](https://github.com/asyouplz/DX-Manager-mac/releases/download/macos-v2.2.0/DX-Manager-v2.2.0-macos-x64.zip) | [SHA-256](https://github.com/asyouplz/DX-Manager-mac/releases/download/macos-v2.2.0/DX-Manager-v2.2.0-macos-x64.zip.sha256) |
+| Mac | Download (recommended) | Portable | SHA-256 |
+| --- | --- | --- | --- |
+| Apple Silicon (M-series) | [**arm64 DMG**](https://github.com/asyouplz/DX-Manager-mac/releases/download/macos-v2.3.0/DX-Manager-v2.3.0-macos-arm64.dmg) | [arm64 ZIP](https://github.com/asyouplz/DX-Manager-mac/releases/download/macos-v2.3.0/DX-Manager-v2.3.0-macos-arm64.zip) | [DMG](https://github.com/asyouplz/DX-Manager-mac/releases/download/macos-v2.3.0/DX-Manager-v2.3.0-macos-arm64.dmg.sha256) · [ZIP](https://github.com/asyouplz/DX-Manager-mac/releases/download/macos-v2.3.0/DX-Manager-v2.3.0-macos-arm64.zip.sha256) |
+| Intel | [**x64 DMG**](https://github.com/asyouplz/DX-Manager-mac/releases/download/macos-v2.3.0/DX-Manager-v2.3.0-macos-x64.dmg) | [x64 ZIP](https://github.com/asyouplz/DX-Manager-mac/releases/download/macos-v2.3.0/DX-Manager-v2.3.0-macos-x64.zip) | [DMG](https://github.com/asyouplz/DX-Manager-mac/releases/download/macos-v2.3.0/DX-Manager-v2.3.0-macos-x64.dmg.sha256) · [ZIP](https://github.com/asyouplz/DX-Manager-mac/releases/download/macos-v2.3.0/DX-Manager-v2.3.0-macos-x64.zip.sha256) |
 
-Requires **macOS 14 Sonoma or later**. Extract the ZIP and open **DX Manager.app**
+Requires **macOS 14 Sonoma or later**. Open the DMG, drag **DX Manager.app** to
+**Applications**, then open it (or extract the ZIP and open the app)
 for a native window with DeX / three single-window modes and per-device settings.
-The whole app can be moved to Applications. Runtime, scrcpy 4.1, ADB and proxy are
+Runtime, scrcpy 5.0.1, ADB, proxy and the official DX Companion APK are
 included; Homebrew and a separate .NET installation are unnecessary.
-`Start DX Manager.command` remains an optional terminal interface.
+`Start DX Manager.command` in the ZIP remains an optional terminal interface.
 
 Keyboard settings provide right Option language switching, right Shift compatibility,
 F8 whole-window/region capture, and an attached mini bar. The original-size button
@@ -52,7 +53,11 @@ when the maintainer's signing credentials are configured (see
 [macOS signing](docs/MACOS_SIGNING.md)); otherwise first-launch approval may be
 needed for the app and bundled components.
 
-**2.2.0** adds the experimental, per-phone **Hide phone preview** DeX option
+**2.3.0** connects through Android's Wireless debugging, reconnects when its port
+changes, adds code pairing, includes the official DX Companion 3.0.0 (installed only
+when you choose to) and updates scrcpy to 5.0.1.
+
+**2.2.0** added the experimental, per-phone **Hide phone preview** DeX option
 ported from the Windows edition: Samsung wireless DeX over the phone's own
 loopback, so the phone keeps its normal screen without the DeX preview. It is
 off by default and physically unverified on Mac; see
@@ -67,27 +72,24 @@ Panel off is distinct from security lock; locking/folding can still lock DeX.
 
 See [first launch and use](docs/PACKAGE_README_MACOS.md),
 [GUI scope / upstream updates](docs/MACOS_GUI_PARITY.md), and
-[2.2.0 release notes](docs/RELEASE_NOTES_macos-v2.2.0.md) and [2.1.0 release record](docs/RELEASE_NOTES_macos-v2.1.0.md).
-**Next: 2.3.0 (not released yet)** connects through Android's Wireless debugging,
-reconnects when its port changes, adds code pairing and updates scrcpy to 5.0.1.
-See the [2.3.0 notes](docs/RELEASE_NOTES_macos-v2.3.0.md).
+[2.3.0 release notes](docs/RELEASE_NOTES_macos-v2.3.0.md), [2.2.0 release notes](docs/RELEASE_NOTES_macos-v2.2.0.md) and [2.1.0 release record](docs/RELEASE_NOTES_macos-v2.1.0.md).
 The Mac release number is maintained independently; this release does not claim
 integration of a later Windows release. Windows downloads remain on the
 [original project's Releases page](https://github.com/maze-mei/DX-Manager/releases).
 
-## macOS 2.2.0 — 네이티브 GUI 커뮤니티 배포본
+## macOS 2.3.0 — 네이티브 GUI 커뮤니티 배포본
 
 [maze-mei/DX-Manager](https://github.com/maze-mei/DX-Manager)를 바탕으로
 [kimdongup](https://github.com/kimdongup)님의 Mac 포팅을 포함하며,
 [asyouplz](https://github.com/asyouplz)가 원본 Windows 릴리스와 별도로 관리합니다.
 
-**[macOS 2.2.0 릴리스 및 다운로드 안내](https://github.com/asyouplz/DX-Manager-mac/releases/tag/macos-v2.2.0)**
+**[macOS 2.3.0 릴리스 및 다운로드 안내](https://github.com/asyouplz/DX-Manager-mac/releases/tag/macos-v2.3.0)**
 
-위 표에서 **M 시리즈는 arm64**, **Intel은 x64**를 받으세요. **macOS 14 이상**에서
-ZIP을 풀고 **DX Manager.app**을 열면 Terminal 없이 버튼·체크박스로 DeX·단일창
-1~3과 기기별 설정을 조작합니다. 앱 전체를 응용 프로그램 폴더로 옮길 수 있으며,
-런타임·scrcpy 4.1·ADB·proxy가 포함되어 Homebrew나 .NET을 따로 설치할 필요가 없습니다.
-같이 든 `Start DX Manager.command`는 선택형 터미널 인터페이스입니다.
+위 표에서 **M 시리즈는 arm64 DMG**, **Intel은 x64 DMG**를 받으세요. **macOS 14 이상**에서
+DMG를 열어 **DX Manager.app**을 응용 프로그램 폴더로 끌어다 놓고 실행하면 Terminal 없이 버튼·체크박스로 DeX·단일창
+1~3과 기기별 설정을 조작합니다. ZIP 포터블판도 있으며,
+런타임·scrcpy 5.0.1·ADB·proxy·공식 DX Companion APK가 포함되어 Homebrew나 .NET을 따로 설치할 필요가 없습니다.
+ZIP에 든 `Start DX Manager.command`는 선택형 터미널 인터페이스입니다.
 
 키 입력 설정에서 오른쪽 Option 한/영 전환, 오른쪽 Shift 보정, F8 전체·영역 캡처와
 미니바를 사용합니다. 원래 크기 버튼은 조정한 창이 현재 Mac 화면을 벗어나지 않게
@@ -95,6 +97,10 @@ ZIP을 풀고 **DX Manager.app**을 열면 Terminal 없이 버튼·체크박스�
 유지관리자의 서명 정보가 설정된 경우에만 Apple Developer ID 서명·공증을 거칩니다
 ([macOS 서명](docs/MACOS_SIGNING.md)). 그렇지 않으면 최초 실행 때 앱이나 포함된
 도구의 별도 승인이 필요할 수 있습니다.
+
+**2.3.0**은 Android 무선 디버깅으로 연결하고 포트가 바뀌면 자동으로 다시 연결합니다.
+코드 페어링과 scrcpy 5.0.1을 추가했고, 직접 선택할 때만 설치하는 공식 DX Companion
+3.0.0을 포함했습니다.
 
 **2.2.0**은 Windows 판의 휴대폰별 실험 기능 **휴대폰 미리보기 숨김**을 DeX에
 추가했습니다. 휴대폰 내부 루프백으로 삼성 무선 DeX를 연결해 휴대폰에는 DeX
@@ -108,10 +114,7 @@ F14 Enter 전환·다른 Galaxy·외부 화면·무선·복수 기기·Intel/Gal
 
 [최초 실행·사용법](docs/PACKAGE_README_MACOS.md),
 [원작 대응 범위와 업데이트 절차](docs/MACOS_GUI_PARITY.md),
-[2.2.0 릴리스 노트](docs/RELEASE_NOTES_macos-v2.2.0.md)와 [2.1.0 배포 기록](docs/RELEASE_NOTES_macos-v2.1.0.md)을 참고하세요.
-**다음 버전 2.3.0(아직 배포 전)**은 Android 무선 디버깅으로 연결하고 포트가 바뀌면 자동으로
-다시 연결하며, 코드 페어링과 scrcpy 5.0.1을 추가합니다.
-[2.3.0 안내](docs/RELEASE_NOTES_macos-v2.3.0.md)를 참고하세요.
+[2.3.0 릴리스 노트](docs/RELEASE_NOTES_macos-v2.3.0.md), [2.2.0 릴리스 노트](docs/RELEASE_NOTES_macos-v2.2.0.md)와 [2.1.0 배포 기록](docs/RELEASE_NOTES_macos-v2.1.0.md)을 참고하세요.
 Mac 버전 번호는 별도로 관리하며, 이번 배포가 이후 Windows 업데이트까지 반영했다는
 뜻은 아닙니다. Windows 파일은 [원본 Releases](https://github.com/maze-mei/DX-Manager/releases)에서 받습니다.
 

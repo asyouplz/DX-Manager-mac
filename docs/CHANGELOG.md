@@ -1,6 +1,6 @@
 # Changelog
 
-## macOS 2.3.0 (prepared, not released) — 2026-12-30
+## macOS 2.3.0 — 2026-12-30
 
 - Wireless preparation uses Wireless debugging, finds a changed port and reconnects;
   code pairing was added. Includes the keep-active change below, optional Bluetooth
