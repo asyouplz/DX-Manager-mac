@@ -5,12 +5,15 @@
 This is the **community macOS 2.3.0 edition**. It keeps the native Mac control window
 and **Hide phone preview** from 2.2.0, and adds wireless through Wireless debugging with
 automatic reconnection, optional Bluetooth audio retention, and 120 FPS confirmation. macOS 14 or later is required.
-Use arm64 for Apple Silicon and x64 for Intel. Both ZIPs contain the runtime,
-ADB, scrcpy 5.0.1, proxy and notices; no
-Homebrew or separate .NET is needed.
+Use arm64 for Apple Silicon and x64 for Intel. Each contains the runtime,
+ADB, scrcpy 5.0.1, proxy, the official Companion APK and notices; no Homebrew or
+separate .NET is needed.
 
-Extract the complete ZIP. Open **DX Manager.app**, or move that whole app to
-Applications. Keep its internal files intact. In Finder, select the ZIP and
+**DMG:** open it and drag **DX Manager.app** to **Applications**, then open the app
+from Applications.
+
+**ZIP:** use this for the portable folder and the terminal edition. Extract the complete ZIP. Open **DX Manager.app**, or move that whole app to
+Applications. Keep its internal files intact. Use the download and
 matching checksum file from the same build; the checksum can be verified with:
 
 ```bash
@@ -28,6 +31,8 @@ quarantine from the whole extracted folder yourself:
 
 ```bash
 xattr -dr com.apple.quarantine "/path/to/DX Manager"
+# Installed from the DMG:
+xattr -dr com.apple.quarantine "/Applications/DX Manager.app"
 ```
 
 Approval remains the user's decision. Do not run this on files of unknown origin.
@@ -122,8 +127,10 @@ sent to the same phone. Option+F8 stops the focused owned session.
 Wireless operation, multiple phones, physical keyboard layouts and physical Intel
 operation require separate hardware validation. See the source `docs/MACOS_GUI_PARITY.md` for the exact boundary.
 
-The app does not silently install a Companion APK or add one to this package.
-An official Companion already installed on the phone keeps working.
+The package includes the official Companion 3.0.0 (code 18) APK but never installs it
+by itself. **Diagnostics / Companion > Install / update** checks the APK hash and
+signature, then installs it only on the selected phone. It needs Android 13 or later.
+An older official Companion keeps working.
 
 ## 한국어
 
@@ -131,7 +138,10 @@ An official Companion already installed on the phone keeps working.
 유지하고, 무선 디버깅 연결과 자동 재연결, Bluetooth 소리 유지 선택, 120 FPS 확인을
 추가했습니다.
 macOS 14 이상에서 M 시리즈는 arm64, Intel은 x64를 사용합니다. 런타임·ADB·scrcpy 5.0.1·
-proxy·라이선스가 포함되어 Homebrew나 .NET은 필요하지 않습니다.
+proxy·공식 Companion APK·라이선스가 포함되어 Homebrew나 .NET은 필요하지 않습니다.
+
+**DMG**는 열어서 **DX Manager.app**을 **Applications(응용 프로그램)**로 끌어다 놓은 뒤
+거기서 앱을 엽니다. **ZIP**은 포터블 폴더와 터미널 버전이 필요할 때 씁니다.
 
 ZIP 전체를 풀고 **DX Manager.app**을 엽니다. 앱 전체를 응용 프로그램 폴더로
 옮길 수 있지만 내부 파일을 따로 이동하지 마세요. 위 명령으로 같은 빌드의
@@ -144,6 +154,8 @@ ZIP·체크섬을 확인할 수 있습니다. Intel에서는 arm64를 x64로 바
 
 ```bash
 xattr -dr com.apple.quarantine "/압축을/푼/경로/DX Manager"
+# DMG로 설치한 경우:
+xattr -dr com.apple.quarantine "/Applications/DX Manager.app"
 ```
 
 승인은 사용자가 판단합니다. 출처를 모르는 파일에는 사용하지 마세요.
@@ -232,5 +244,6 @@ Option+F8은 현재 포커스가 있는 이 앱 소유 세션을 중지합니다
 무선·복수 기기·실물 키보드 배열·Intel 실기는 별도 검증 대상입니다.
 정확한 대응 범위는 소스의 `docs/MACOS_GUI_PARITY.md`에 기록합니다.
 
-Companion APK를 자동 설치하거나 패키지에 넣지 않습니다. 휴대폰에 이미 설치된 공식
-Companion은 계속 사용할 수 있습니다.
+공식 Companion 3.0.0(코드 18) APK가 들어 있지만 자동으로 설치하지 않습니다.
+**진단 / Companion > 설치 / 업데이트**를 누르면 APK의 해시와 서명을 확인한 뒤 선택한
+휴대폰에만 설치합니다. Android 13 이상이 필요하며, 이전 공식 Companion도 계속 쓸 수 있습니다.

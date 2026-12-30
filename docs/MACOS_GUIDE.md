@@ -109,7 +109,7 @@ One UI 속성값 `90000`)에서 `2.0.2-preview.2`로 수행했습니다. DeX 시
   - Intel Mac (x86_64)
 - **포터블 ZIP 사용자**: Homebrew, .NET, scrcpy와 ADB를 별도로 설치하지
   않습니다. Mac 아키텍처에 맞게 미리 빌드된 ZIP에 self-contained .NET
-  런타임, scrcpy 5.0.1, ADB와 scrcpy 서버가 포함됩니다.
+  런타임, scrcpy 5.0.1, ADB, scrcpy 서버와 공식 Companion APK가 포함됩니다.
 - **소스 개발자**: `global.json`에 지정된 .NET 8 SDK가 필요합니다.
 - **지원 스마트폰**:
   - Samsung Galaxy 기기 중 Samsung DeX를 지원하는 기기 (Galaxy S시리즈, Note시리즈, Z Fold시리즈, Tab S시리즈 등)
@@ -201,7 +201,7 @@ scripts/Package-Mac-Release.sh --rid osx-arm64 --version 2.0.2 --include-app
 ```
 
 스크립트는 DX Manager와 ADB proxy를 지정한 RID로 미리 publish하고, 공식
-scrcpy 5.0.1 정적 빌드와 숨김 DeX 보조 파일의 SHA-256을 확인한 뒤 번들합니다. 생성한 ZIP을 새 임시
+scrcpy 5.0.1 정적 빌드, 숨김 DeX 보조 파일과 Companion APK의 SHA-256을 확인한 뒤 번들합니다. 생성한 ZIP을 새 임시
 폴더에 다시 풀어 실행 권한, CPU 아키텍처, 외부 Homebrew 경로 의존성, 버전,
 라이선스와 사용자 데이터 제외 여부를 검사합니다.
 
@@ -296,7 +296,7 @@ dotnet run --project DexManager.Mac
 7. **`[7] Diagnostics & Environment`**:
    - ADB, Scrcpy, .NET 8 런타임, 디바이스 SDK/One UI 버전, Companion 권한 상태를 종합 진단하여 점검 결과를 출력합니다.
 8. **`[8] DX Companion Guardian`**:
-   - 설치된 Companion의 상태와 권한을 확인합니다. 현재 macOS 공개 ZIP에는 Companion APK가 없으므로 설치 메뉴는 사용할 수 없습니다. 휴대폰에 이미 설치된 공식 Companion은 계속 사용할 수 있습니다.
+   - 설치된 Companion의 상태와 권한을 확인합니다. 공식 Companion 3.0.0(코드 18) APK가 포함됩니다. 자동으로 설치하지 않으며, 설치를 선택하면 해시와 서명을 확인한 뒤 선택한 휴대폰에만 설치합니다.
 9. **`[9] Settings & Configuration`**:
    - 가상 디스플레이 가로/세로 해상도, DPI(기본: 160~240), 스트리밍 비트레이트(예: 16M, 24M), 최대 FPS(0~240, 120 이상은 시작할 때마다 확인), 화면 끄기(TurnScreenOff), 절전모드 방지(StayAwake) 설정을 인터랙티브하게 변경하고 영구 저장합니다.
 - **`[S] Select Active Device`**: 연결된 여러 대의 갤럭시 기기 중 제어할 대상 기기를 전환합니다.

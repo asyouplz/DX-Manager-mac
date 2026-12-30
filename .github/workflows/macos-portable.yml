@@ -28,6 +28,7 @@ on:
       - "scripts/app_icon.icns"
       - "tools/loopback/**"
       - "DXLoopback/**"
+      - "companion/**"
   push:
     branches:
       - main
@@ -59,6 +60,7 @@ on:
       - "scripts/app_icon.icns"
       - "tools/loopback/**"
       - "DXLoopback/**"
+      - "companion/**"
   workflow_dispatch:
     inputs:
       version:
@@ -197,7 +199,7 @@ jobs:
             echo "::warning::Developer ID signing is enabled without notarization; Gatekeeper will still warn."
           fi
 
-      - name: Build and verify portable ZIP
+      - name: Build and verify ZIP and DMG
         run: >-
           scripts/Package-Mac-Release.sh
           --rid "${{ matrix.rid }}"
@@ -229,6 +231,8 @@ jobs:
           path: |
             dist/DX-Manager-v${{ env.DXM_PACKAGE_VERSION }}-macos-${{ matrix.package_arch }}.zip
             dist/DX-Manager-v${{ env.DXM_PACKAGE_VERSION }}-macos-${{ matrix.package_arch }}.zip.sha256
+            dist/DX-Manager-v${{ env.DXM_PACKAGE_VERSION }}-macos-${{ matrix.package_arch }}.dmg
+            dist/DX-Manager-v${{ env.DXM_PACKAGE_VERSION }}-macos-${{ matrix.package_arch }}.dmg.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
@@ -257,12 +261,16 @@ jobs:
           expected=(
             "DX-Manager-v${version}-macos-arm64.zip"
             "DX-Manager-v${version}-macos-arm64.zip.sha256"
+            "DX-Manager-v${version}-macos-arm64.dmg"
+            "DX-Manager-v${version}-macos-arm64.dmg.sha256"
             "DX-Manager-v${version}-macos-x64.zip"
             "DX-Manager-v${version}-macos-x64.zip.sha256"
+            "DX-Manager-v${version}-macos-x64.dmg"
+            "DX-Manager-v${version}-macos-x64.dmg.sha256"
           )
           mapfile -t actual < <(find release-assets -type f -print | sort)
           if [[ "${#actual[@]}" -ne "${#expected[@]}" ]]; then
-            echo "Expected exactly four release files, found ${#actual[@]}." >&2
+            echo "Expected exactly eight release files, found ${#actual[@]}." >&2
             exit 1
           fi
           for filename in "${expected[@]}"; do
@@ -274,7 +282,9 @@ jobs:
           (
             cd release-assets
             sha256sum --check "DX-Manager-v${version}-macos-arm64.zip.sha256"
+            sha256sum --check "DX-Manager-v${version}-macos-arm64.dmg.sha256"
             sha256sum --check "DX-Manager-v${version}-macos-x64.zip.sha256"
+            sha256sum --check "DX-Manager-v${version}-macos-x64.dmg.sha256"
           )
 
       - name: Create draft release with verified packages

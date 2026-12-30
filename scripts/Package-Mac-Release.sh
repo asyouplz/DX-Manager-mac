@@ -33,6 +33,7 @@ Options:
   --scrcpy-archive FILE     Use an already downloaded official scrcpy archive
   --skip-tests              Skip the test suites (intended only after CI tests)
   --include-app             Also include a Finder-launchable DX Manager.app
+                            and create a DMG with the same app
   -h, --help                Show this help
 
 Signing (environment variables; all optional):
@@ -186,9 +187,10 @@ require_command unzip
 require_command zip
 require_command date
 require_command sed
+require_command plutil
 if [[ $include_app -eq 1 ]]; then
     require_command clang
-    require_command plutil
+    require_command hdiutil
 fi
 
 sign_identity="${DXM_CODESIGN_IDENTITY:--}"
@@ -252,7 +254,9 @@ fi
     fail "SOURCE_DATE_EPOCH must contain Unix epoch seconds: $source_date_epoch"
 normalized_timestamp="$(date -u -r "$source_date_epoch" +%Y%m%d%H%M.%S)"
 
+dmg_mount=""
 cleanup() {
+    [[ -z "$dmg_mount" ]] || hdiutil detach "$dmg_mount" -force -quiet || true
     case "$work_root" in
         "$temporary_base"/dx-manager-macos-package.*)
             rm -rf -- "$work_root"
@@ -343,7 +347,7 @@ done
 package_parent="$work_root/package"
 package_root="$package_parent/DX Manager"
 mkdir -p "$package_root/tools/scrcpy" "$package_root/tools/adb-proxy" \
-    "$package_root/tools/loopback" \
+    "$package_root/tools/loopback" "$package_root/tools/companion" \
     "$package_root/config" "$package_root/licenses" "$package_root/docs"
 
 cp "$main_publish/DXManager.Mac" "$package_root/DXManager.Mac"
@@ -359,6 +363,17 @@ for loopback_file in dxm-loopback.jar dxm-loopback.jar.sha256 LICENSE NOTICE; do
 done
 cp "$repository_root/tools/loopback/LICENSE" "$package_root/licenses/dxm-loopback-LICENSE.txt"
 cp "$repository_root/tools/loopback/NOTICE" "$package_root/licenses/dxm-loopback-NOTICE.txt"
+# Official signed Companion. The app installs it only when the user chooses to.
+companion_root="$repository_root/companion"
+companion_apk="$companion_root/$(plutil -extract ApkRelativePath raw -o - "$companion_root/release.json")"
+companion_sha256="$(plutil -extract ApkSha256 raw -o - "$companion_root/release.json" | tr 'A-F' 'a-f')"
+[[ -f "$companion_apk" ]] || fail "the signed DX Companion APK is missing: $companion_apk"
+verify_sha256 "$companion_apk" "$companion_sha256" "DX Companion APK"
+grep -qi "ApkSha256 = \"$companion_sha256\"" "$companion_root/integration/CompanionRelease.cs" ||
+    fail "the app's Companion constants do not match companion/release.json"
+cp "$companion_apk" "$package_root/tools/companion/DX-Companion.apk"
+cp "$companion_root/licenses/Pretendard-LICENSE.txt" "$package_root/tools/companion/"
+cp "$companion_root/licenses/Pretendard-LICENSE.txt" "$package_root/licenses/"
 cp "$repository_root/build/macos/Start DX Manager.command" \
     "$package_root/Start DX Manager.command"
 cp "$repository_root/build/macos/PORTABLE_PACKAGE.txt" \
@@ -407,6 +422,8 @@ for required in \
     "tools/scrcpy/adb" \
     "tools/loopback/dxm-loopback.jar" \
     "tools/loopback/NOTICE" \
+    "tools/companion/DX-Companion.apk" \
+    "licenses/Pretendard-LICENSE.txt" \
     "licenses/THIRD_PARTY_NOTICES.md" \
     "licenses/dotnet-LICENSE.txt" \
     "licenses/dotnet-THIRD-PARTY-NOTICES.txt"; do
@@ -639,6 +656,52 @@ if [[ $include_app -eq 1 ]]; then
     codesign --verify --deep --strict "$extracted_app"
 fi
 
+if [[ $include_app -eq 1 ]]; then
+    # The DMG holds the verified app from the ZIP and a shortcut for installing it.
+    dmg_path="$output_directory/DX-Manager-v$version-macos-$package_arch.dmg"
+    staged_dmg="$output_staging/$(basename "$dmg_path")"
+    dmg_source="$work_root/dmg"
+    mkdir -p "$dmg_source"
+    ditto "$extracted_app" "$dmg_source/DX Manager.app"
+    ln -s /Applications "$dmg_source/Applications"
+    cp "$repository_root/build/macos/APP_FIRST_RUN.txt" "$dmg_source/Read Me.txt"
+    for attempt in 1 2 3; do
+        # hdiutil can be briefly busy on shared CI machines.
+        hdiutil create -quiet -ov -volname "DX Manager $version" -fs HFS+ \
+            -format UDZO -srcfolder "$dmg_source" "$staged_dmg" && break
+        [[ $attempt -lt 3 ]] || fail "could not create the DMG"
+        sleep 3
+    done
+    if [[ "$sign_identity" != "-" ]]; then
+        sign_code "$staged_dmg"
+    fi
+    if [[ $notarize -eq 1 ]]; then
+        xcrun notarytool submit "$staged_dmg" \
+            --key "$DXM_NOTARY_KEY_PATH" --key-id "$DXM_NOTARY_KEY_ID" \
+            --issuer "$DXM_NOTARY_ISSUER" --wait --timeout 45m
+        xcrun stapler staple "$staged_dmg"
+        xcrun stapler validate "$staged_dmg"
+    fi
+    hdiutil verify -quiet "$staged_dmg"
+    mkdir -p "$work_root/mount"
+    hdiutil attach -quiet -readonly -nobrowse -noautoopen \
+        -mountpoint "$work_root/mount" "$staged_dmg"
+    dmg_mount="$work_root/mount"
+    [[ "$(readlink "$dmg_mount/Applications")" == "/Applications" ]] ||
+        fail "the DMG has no Applications shortcut"
+    codesign --verify --deep --strict "$dmg_mount/DX Manager.app"
+    diff -r "$extracted_app" "$dmg_mount/DX Manager.app" ||
+        fail "the DMG app differs from the verified ZIP app"
+    if [[ "$host_arch" == "$binary_arch" ]]; then
+        TMPDIR="$extracted_smoke_tmp" \
+            "$dmg_mount/DX Manager.app/Contents/MacOS/DXManager.Launcher" --verify
+    fi
+    hdiutil detach -quiet "$dmg_mount" || hdiutil detach -quiet -force "$dmg_mount"
+    dmg_mount=""
+    dmg_hash="$(sha256_file "$staged_dmg")"
+    printf '%s  %s\n' "$dmg_hash" "$(basename "$dmg_path")" > "$staged_dmg.sha256"
+fi
+
 zip_hash="$(sha256_file "$staged_zip")"
 printf '%s  %s\n' "$zip_hash" "$(basename "$zip_path")" > "$staged_checksum"
 
@@ -670,3 +733,9 @@ fi
 echo "Portable macOS package: $zip_path"
 echo "SHA-256: $zip_hash"
 echo "Checksum file: $checksum_path"
+if [[ $include_app -eq 1 ]]; then
+    mv -f -- "$staged_dmg" "$dmg_path"
+    mv -f -- "$staged_dmg.sha256" "$dmg_path.sha256"
+    echo "Disk image: $dmg_path"
+    echo "SHA-256: $dmg_hash"
+fi

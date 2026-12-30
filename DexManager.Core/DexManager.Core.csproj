@@ -12,7 +12,7 @@
 
   <!-- Pinned identity of the official Companion. -->
   <ItemGroup>
-    <Compile Include="..\Shared\CompanionRelease.cs" Link="Shared\CompanionRelease.cs" />
+    <Compile Include="..\companion\integration\CompanionRelease.cs" Link="Shared\CompanionRelease.cs" />
   </ItemGroup>
 
   <ItemGroup>

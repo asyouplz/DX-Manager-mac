@@ -111,6 +111,19 @@ public sealed class RunSettingsAndPackagingTests : IDisposable
             DisplayCleanupPermissionService.FindBundledApk(directory));
     }
 
+    [Fact]
+    public void RepositoryCompanionIsTheOfficialSignedApk()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null && !File.Exists(Path.Combine(root.FullName, "DexManager.Mac.sln"))) root = root.Parent;
+        Assert.NotNull(root);
+        var apk = Path.Combine(root.FullName, "companion", "release", "DX-Companion.apk");
+        Assert.Equal(DXCompanionShared.CompanionRelease.ApkSha256,
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(apk))));
+        Assert.Equal(DXCompanionShared.CompanionRelease.CertificateSha256,
+            DexManager.Utils.ApkSigningCertificateReader.ReadSingleV2CertificateSha256(apk), ignoreCase: true);
+    }
+
     [Theory]
     [InlineData("192.168.0.5:37123", true)]
     [InlineData("adb-R3CX-abc._adb-tls-connect._tcp", true)]

@@ -3,8 +3,10 @@
 ## English
 
 This community macOS version improves wireless connection and updates scrcpy.
-Requires **macOS 14 Sonoma or later**. Apple Silicon uses the arm64 ZIP and Intel
-the x64 ZIP. Extract the complete ZIP and open **DX Manager.app**.
+Requires **macOS 14 Sonoma or later**. Use arm64 for Apple Silicon and x64 for Intel.
+
+- **DMG (recommended):** open it and drag **DX Manager.app** to **Applications**.
+- **ZIP:** portable folder with the same app and the terminal edition.
 
 ### Changes from 2.2.0
 
@@ -19,6 +21,10 @@ the x64 ZIP. Extract the complete ZIP and open **DX Manager.app**.
 - Recent apps and custom resolutions are remembered.
 - Files from the phone are saved directly in the chosen receive folder.
 - scrcpy 5.0.1 replaces 4.1.
+- The official DX Companion 3.0.0 (code 18) APK is included. **Diagnostics / Companion >
+  Install / update** installs it on the selected phone (Android 13 or later) after
+  checking its hash and signature. Nothing is installed automatically.
+- A DMG is available in addition to the ZIP.
 
 ### Turning off USB debugging
 
@@ -34,14 +40,16 @@ reconnection on, the app then reconnects without USB debugging.
   start and stop with USB debugging off.
 - **Unverified:** code pairing, Bluetooth audio, 120 FPS and direct receive saving on
   a real phone, other Galaxy models, and Intel Mac hardware.
-- The package does not include a Companion APK. Builds are ad-hoc signed unless
+- Installing the included Companion on a phone from this version is unverified. Builds are ad-hoc signed unless
   Developer ID signing is configured; see [macOS signing](MACOS_SIGNING.md).
 
 ## 한국어
 
 무선 연결을 개선하고 scrcpy를 갱신한 커뮤니티 macOS 버전입니다. **macOS 14 이상**이
-필요합니다. M 시리즈는 arm64, Intel은 x64 ZIP을 받아 전체를 풀고 **DX Manager.app**을
-여세요.
+필요합니다. M 시리즈는 arm64, Intel은 x64를 받으세요.
+
+- **DMG(권장):** 열어서 **DX Manager.app**을 **Applications(응용 프로그램)**로 끌어다 놓으세요.
+- **ZIP:** 같은 앱과 터미널 버전이 든 포터블 폴더입니다.
 
 ### 2.2.0에서 달라진 점
 
@@ -55,6 +63,10 @@ reconnection on, the app then reconnects without USB debugging.
 - 최근 앱과 직접 입력한 해상도를 기억합니다.
 - 휴대폰에서 보낸 파일을 선택한 받는 폴더에 바로 저장합니다.
 - scrcpy를 4.1에서 5.0.1로 갱신했습니다.
+- 공식 DX Companion 3.0.0(코드 18) APK를 포함했습니다. **진단 / Companion > 설치 /
+  업데이트**를 누르면 해시와 서명을 확인한 뒤 선택한 휴대폰(Android 13 이상)에만
+  설치합니다. 자동으로 설치하지 않습니다.
+- ZIP과 함께 DMG를 제공합니다.
 
 ### USB 디버깅을 끌 때
 
@@ -68,5 +80,5 @@ reconnection on, the app then reconnects without USB debugging.
   준비, 바뀐 포트로 재연결, USB 디버깅을 끈 상태의 DeX 시작·종료를 확인했습니다.
 - **미확인:** 실제 휴대폰의 코드 페어링·Bluetooth 소리·120 FPS·받는 폴더 직접 저장,
   다른 Galaxy 모델, Intel Mac 실기.
-- Companion APK는 패키지에 없습니다. Developer ID 서명이 설정되지 않은 빌드는 ad-hoc
+- 이 버전에서 포함된 Companion을 휴대폰에 설치하는 동작은 미확인입니다. Developer ID 서명이 설정되지 않은 빌드는 ad-hoc
   서명입니다. [macOS 서명](MACOS_SIGNING.md)을 참고하세요.

@@ -11,10 +11,11 @@
 | 120 FPS confirmation, phone screen kept on | Added; unverified |
 | scrcpy 5.0.1, recent apps and custom resolutions per phone | Added |
 | Direct save into the receive folder with collision-safe names | Added; unverified |
-| Companion | Existing official installs are supported; no APK in the package |
+| Companion 3.0.0 (code 18) | Official APK included, installed only on request; install from this version unverified |
 
 2.3.0은 위 기능을 추가했습니다. 무선 준비·재연결과 무선 DeX는 SM-S942N 한 대에서
-확인했고 나머지 실기 동작은 미확인입니다. Companion APK는 패키지에 넣지 않습니다.
+확인했고 나머지 실기 동작은 미확인입니다. 공식 Companion APK는
+포함하지만 사용자가 선택할 때만 설치합니다.
 
 The 2.1.0 record below is unchanged. / 아래는 2.1.0 당시 기록입니다.
 

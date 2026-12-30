@@ -31,6 +31,16 @@ see `tools/loopback/LICENSE`, `tools/loopback/NOTICE`, and the copies
 directory. Source and the reproducible build script are in `DXLoopback/` and
 `scripts/Build-DexLoopback.sh` of the source repository.
 
+## DX Companion and Pretendard
+
+`tools/companion/DX-Companion.apk` is the unmodified, officially signed DX
+Companion 3.0.0 (code 18) from the DX Manager project. It is installed only when
+the user chooses to install it on a selected phone. The APK contains Pretendard font
+files, licensed under the SIL Open Font License 1.1; see `Pretendard-LICENSE.txt`
+in the license directory.
+
+Official source: https://github.com/orioncactus/pretendard
+
 ## scrcpy
 
 The package includes the official static scrcpy 5.0.1 archive for the selected
